@@ -8,6 +8,7 @@ import { VehicleImage } from '../components/VehicleImage';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { BrandDropdown, ModelDropdown } from '../components/BrandModelSelector';
 import { DynamicSpecFields } from '../components/DynamicSpecFields';
+import { apiFetch } from '../services/apiClient';
 
 export function SellCarPage({ editListing }: { editListing?: Listing }) {
   const {
@@ -147,7 +148,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
         .slice(0, 8 - images.length)
         .forEach((f) => formData.append('photos', f));
 
-      const res = await fetch('/api/upload', {
+      const res = await apiFetch('/api/upload', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -250,7 +251,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
         selectedBrandObj ||
         brands.find((b) => b.name === brand && b.category_id === selectedCategory?.id);
 
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method,
         headers: {
           'Content-Type': 'application/json',

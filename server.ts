@@ -11,16 +11,42 @@ import { db, initDatabase } from './src/db/database.ts';
 dotenv.config();
 initDatabase();
 
+function resolveJwtSecret(): string {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const row = db.prepare("SELECT value FROM app_settings WHERE key = 'jwt_secret'").get() as
+    | { value: string }
+    | undefined;
+  if (row?.value) return row.value;
+  const generated = crypto.randomBytes(32).toString('hex');
+  db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('jwt_secret', ?)").run(generated);
+  return generated;
+}
+
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const JWT_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const JWT_SECRET = resolveJwtSecret();
 
 const uploadsDir = path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
+
 app.use(express.json({ limit: '2mb' }));
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({ ok: true });
+});
 
 // Serve uploaded vehicle photos safely with path confinement
 app.get('/uploads/:filename', (req: Request, res: Response) => {

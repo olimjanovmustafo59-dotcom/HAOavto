@@ -11,6 +11,7 @@ import {
 import { ListingCard } from '../components/ListingCard';
 import { BrandDropdown, CategoryDropdown, ModelDropdown } from '../components/BrandModelSelector';
 import { DynamicSpecFields } from '../components/DynamicSpecFields';
+import { apiFetch } from '../services/apiClient';
 
 const DEFAULT_FILTERS: ListingFilters = {
   category: '',
@@ -89,7 +90,7 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
     }
     if (filters.sort) params.set('sort', filters.sort);
 
-    fetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
+    apiFetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => {
         setListings(data.listings || []);

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
 import { UZBEKISTAN_REGIONS } from '../constants/uzbekistan';
+import { apiFetch } from '../services/apiClient';
 
 export function AuthModal() {
   const { lang, authModalOpen, setAuthModalOpen, authModalMode, setAuthModalMode, loginSession } = useApp();
@@ -31,7 +32,7 @@ export function AuthModal() {
           ? { email, password }
           : { name, email, phone, telegram, password, region, accountType };
 
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

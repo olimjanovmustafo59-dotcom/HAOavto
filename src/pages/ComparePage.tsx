@@ -4,6 +4,7 @@ import { CategorySpec, Listing } from '../types';
 import { useApp } from '../context/AppContext';
 import { formatKm, formatSpecValue, formatUzs, useTranslations } from '../i18n/translations';
 import { VehicleImage } from '../components/VehicleImage';
+import { apiFetch } from '../services/apiClient';
 
 export function ComparePage() {
   const { lang, categories, specifications, compareIds, toggleCompare, navigate } = useApp();
@@ -19,7 +20,7 @@ export function ComparePage() {
     setLoading(true);
     Promise.all(
       compareIds.map((id) =>
-        fetch(`/api/listings/${id}`)
+        apiFetch(`/api/listings/${id}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => d?.listing || null)
       )

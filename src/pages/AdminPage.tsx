@@ -19,6 +19,7 @@ import { Brand, BrandModel, CategorySpec, Listing, SpecOption, User, VehicleCate
 import { useApp } from '../context/AppContext';
 import { formatUzs, useTranslations } from '../i18n/translations';
 import { VehicleImage } from '../components/VehicleImage';
+import { apiFetch } from '../services/apiClient';
 import { BrandLogo } from '../components/BrandLogo';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { BrandDropdown, CategoryDropdown, ModelDropdown } from '../components/BrandModelSelector';
@@ -162,7 +163,7 @@ export function AdminPage() {
   const allBodyTypes = useMemo(() => Object.keys(t.labels.body), [t.labels.body]);
 
   useEffect(() => {
-    fetch('/api/admin/status')
+    apiFetch('/api/admin/status')
       .then((r) => r.json())
       .then((d) => setConfigured(Boolean(d.configured)))
       .finally(() => setStatusLoading(false));
@@ -189,9 +190,9 @@ export function AdminPage() {
   const loadAdminData = async (tok: string) => {
     const headers = { Authorization: `Bearer ${tok}` };
     const [oRes, lRes, uRes] = await Promise.all([
-      fetch('/api/admin/overview', { headers }),
-      fetch('/api/admin/listings', { headers }),
-      fetch('/api/admin/users', { headers }),
+      apiFetch('/api/admin/overview', { headers }),
+      apiFetch('/api/admin/listings', { headers }),
+      apiFetch('/api/admin/users', { headers }),
     ]);
     if (oRes.status === 401 || oRes.status === 403) {
       setAdminToken(null);
@@ -215,7 +216,7 @@ export function AdminPage() {
     setAuthSubmitting(true);
     try {
       const endpoint = configured ? '/api/admin/login' : '/api/admin/claim';
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passcode }),
@@ -240,7 +241,7 @@ export function AdminPage() {
     patch: { status?: string; is_premium?: boolean; is_recommended?: boolean }
   ) => {
     if (!adminToken) return;
-    await fetch(`/api/admin/listings/${id}`, {
+    await apiFetch(`/api/admin/listings/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify(patch),
@@ -250,7 +251,7 @@ export function AdminPage() {
 
   const deleteListingAdmin = async (id: number) => {
     if (!adminToken) return;
-    await fetch(`/api/listings/${id}`, {
+    await apiFetch(`/api/listings/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -260,7 +261,7 @@ export function AdminPage() {
 
   const updateUserAdmin = async (id: number, patch: { verified?: boolean; banned?: boolean }) => {
     if (!adminToken) return;
-    await fetch(`/api/admin/users/${id}`, {
+    await apiFetch(`/api/admin/users/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify(patch),
@@ -274,7 +275,7 @@ export function AdminPage() {
     e.preventDefault();
     if (!adminToken || !newCatNameUz.trim()) return;
     setCatMsg('');
-    const res = await fetch('/api/admin/categories', {
+    const res = await apiFetch('/api/admin/categories', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({
@@ -307,7 +308,7 @@ export function AdminPage() {
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminToken || !editingCatId) return;
-    const res = await fetch(`/api/admin/categories/${editingCatId}`, {
+    const res = await apiFetch(`/api/admin/categories/${editingCatId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({
@@ -326,7 +327,7 @@ export function AdminPage() {
 
   const handleToggleCategoryActive = async (cat: VehicleCategory) => {
     if (!adminToken) return;
-    await fetch(`/api/admin/categories/${cat.id}`, {
+    await apiFetch(`/api/admin/categories/${cat.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({ is_active: cat.is_active !== 1 }),
@@ -336,7 +337,7 @@ export function AdminPage() {
 
   const handleDeleteCategory = async (id: number) => {
     if (!adminToken) return;
-    const res = await fetch(`/api/admin/categories/${id}`, {
+    const res = await apiFetch(`/api/admin/categories/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -352,7 +353,7 @@ export function AdminPage() {
     e.preventDefault();
     if (!adminToken || !newBrandName.trim()) return;
     setBrandMsg('');
-    const res = await fetch('/api/admin/brands', {
+    const res = await apiFetch('/api/admin/brands', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({
@@ -375,7 +376,7 @@ export function AdminPage() {
 
   const handleDeleteBrand = async (id: number) => {
     if (!adminToken) return;
-    await fetch(`/api/admin/brands/${id}`, {
+    await apiFetch(`/api/admin/brands/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -386,7 +387,7 @@ export function AdminPage() {
     e.preventDefault();
     if (!adminToken || !newModelName.trim()) return;
     setBrandMsg('');
-    const res = await fetch('/api/admin/models', {
+    const res = await apiFetch('/api/admin/models', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({ brandId: selectedBrandId, name: newModelName.trim(), bodyType: newModelBody }),
@@ -403,7 +404,7 @@ export function AdminPage() {
 
   const handleDeleteModel = async (id: number) => {
     if (!adminToken) return;
-    await fetch(`/api/admin/models/${id}`, {
+    await apiFetch(`/api/admin/models/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -422,7 +423,7 @@ export function AdminPage() {
     e.preventDefault();
     if (!adminToken || !editingBrandId || !editBrandName.trim()) return;
     setBrandMsg('');
-    const res = await fetch(`/api/admin/brands/${editingBrandId}`, {
+    const res = await apiFetch(`/api/admin/brands/${editingBrandId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({
@@ -450,7 +451,7 @@ export function AdminPage() {
     e.preventDefault();
     if (!adminToken || !editingModelId || !editModelName.trim()) return;
     setBrandMsg('');
-    const res = await fetch(`/api/admin/models/${editingModelId}`, {
+    const res = await apiFetch(`/api/admin/models/${editingModelId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({ name: editModelName.trim(), bodyType: editModelBody }),
@@ -475,7 +476,7 @@ export function AdminPage() {
     e.preventDefault();
     if (!adminToken || !selectedSpecCategory || !newSpecLabelUz.trim()) return;
     setSpecMsg('');
-    const res = await fetch('/api/admin/specifications', {
+    const res = await apiFetch('/api/admin/specifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({
@@ -521,7 +522,7 @@ export function AdminPage() {
   const handleSaveSpec = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminToken || !editingSpecId) return;
-    const res = await fetch(`/api/admin/specifications/${editingSpecId}`, {
+    const res = await apiFetch(`/api/admin/specifications/${editingSpecId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({
@@ -544,7 +545,7 @@ export function AdminPage() {
 
   const handleDeleteSpec = async (id: number) => {
     if (!adminToken) return;
-    await fetch(`/api/admin/specifications/${id}`, {
+    await apiFetch(`/api/admin/specifications/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${adminToken}` },
     });

@@ -25,6 +25,7 @@ import {
 } from '../i18n/translations';
 import { VehicleImage } from '../components/VehicleImage';
 import { ListingCard } from '../components/ListingCard';
+import { apiFetch } from '../services/apiClient';
 
 export function CarDetailPage({ id }: { id: number }) {
   const {
@@ -62,7 +63,7 @@ export function CarDetailPage({ id }: { id: number }) {
     setMessageSent(false);
     setMessageError('');
 
-    fetch(`/api/listings/${id}`, {
+    apiFetch(`/api/listings/${id}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -119,7 +120,7 @@ export function CarDetailPage({ id }: { id: number }) {
     setMessageError('');
     setSendingMsg(true);
     try {
-      const res = await fetch('/api/messages', {
+      const res = await apiFetch('/api/messages', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

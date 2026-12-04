@@ -19,6 +19,7 @@ import { formatKm, formatRelativeTime, formatUzs, useTranslations } from '../i18
 import { UZBEKISTAN_REGIONS } from '../constants/uzbekistan';
 import { ListingCard } from '../components/ListingCard';
 import { VehicleImage } from '../components/VehicleImage';
+import { apiFetch } from '../services/apiClient';
 
 export function AccountPage({
   initialTab = 'profile',
@@ -74,17 +75,21 @@ export function AccountPage({
 
   const loadAccountData = async () => {
     if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    const [lRes, fRes, mRes, nRes] = await Promise.all([
-      fetch('/api/my/listings', { headers }).then((r) => r.json()),
-      fetch('/api/favorites', { headers }).then((r) => r.json()),
-      fetch('/api/messages', { headers }).then((r) => r.json()),
-      fetch('/api/notifications', { headers }).then((r) => r.json()),
-    ]);
-    setMyListings(lRes.listings || []);
-    setFavorites(fRes.listings || []);
-    setMessages(mRes.messages || []);
-    setNotifications(nRes.notifications || []);
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [lRes, fRes, mRes, nRes] = await Promise.all([
+        apiFetch('/api/my/listings', { headers }).then((r) => (r.ok ? r.json() : { listings: [] })),
+        apiFetch('/api/favorites', { headers }).then((r) => (r.ok ? r.json() : { listings: [] })),
+        apiFetch('/api/messages', { headers }).then((r) => (r.ok ? r.json() : { messages: [] })),
+        apiFetch('/api/notifications', { headers }).then((r) => (r.ok ? r.json() : { notifications: [] })),
+      ]);
+      setMyListings(lRes.listings || []);
+      setFavorites(fRes.listings || []);
+      setMessages(mRes.messages || []);
+      setNotifications(nRes.notifications || []);
+    } catch {
+      // ignore transient error
+    }
   };
 
   useEffect(() => {
@@ -205,7 +210,7 @@ export function AccountPage({
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileSaved(false);
-    const res = await fetch('/api/auth/me', {
+    const res = await apiFetch('/api/auth/me', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ name, phone, telegram, region, account_type: accountType }),
@@ -217,7 +222,7 @@ export function AccountPage({
   };
 
   const handleMarkSold = async (listingId: number) => {
-    await fetch(`/api/listings/${listingId}`, {
+    await apiFetch(`/api/listings/${listingId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ status: 'sold' }),
@@ -226,7 +231,7 @@ export function AccountPage({
   };
 
   const handleDeleteListing = async (listingId: number) => {
-    await fetch(`/api/listings/${listingId}`, {
+    await apiFetch(`/api/listings/${listingId}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -234,7 +239,7 @@ export function AccountPage({
   };
 
   const handleMarkNotificationsRead = async () => {
-    await fetch('/api/notifications/read', {
+    await apiFetch('/api/notifications/read', {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -245,7 +250,7 @@ export function AccountPage({
     e.preventDefault();
     if (!replyTarget || !replyBody.trim()) return;
     const otherUserId = replyTarget.sender_id === user.id ? replyTarget.receiver_id : replyTarget.sender_id;
-    const res = await fetch('/api/messages', {
+    const res = await apiFetch('/api/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ listingId: replyTarget.listing_id, receiverId: otherUserId, body: replyBody }),

@@ -3,6 +3,7 @@ import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { Brand, BrandModel, VehicleCategory } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
+import { apiFetch } from '../services/apiClient';
 import { BrandLogo } from './BrandLogo';
 import { CategoryIcon } from './CategoryIcon';
 
@@ -382,7 +383,7 @@ export function ModelDropdown({
       else params.set('categorySlug', category);
     }
 
-    fetch(`/api/models?${params.toString()}`, { signal: controller.signal })
+    apiFetch(`/api/models?${params.toString()}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.models) {

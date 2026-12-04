@@ -7,6 +7,7 @@ import { ListingCard } from '../components/ListingCard';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { BrandLogo } from '../components/BrandLogo';
 import { FilterSheet } from '../components/FilterSheet';
+import { apiFetch } from '../services/apiClient';
 
 const DEFAULT_FEED_FILTERS: ListingFilters = {
   category: '',
@@ -77,7 +78,7 @@ export function HomePage() {
       if (filters.sort) params.set('sort', filters.sort);
       params.set('limit', '60');
 
-      fetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
+      apiFetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
         .then((res) => res.json())
         .then((data) => {
           setListings(data.listings || []);

@@ -4,6 +4,7 @@ import { Listing } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
 import { ListingCard } from '../components/ListingCard';
+import { apiFetch } from '../services/apiClient';
 
 export function FavoritesPage() {
   const { lang, favoriteIds, compareIds, navigate } = useApp();
@@ -17,7 +18,7 @@ export function FavoritesPage() {
       return;
     }
     setLoading(true);
-    fetch(`/api/listings?ids=${favoriteIds.join(',')}`)
+    apiFetch(`/api/listings?ids=${favoriteIds.join(',')}`)
       .then((r) => (r.ok ? r.json() : { listings: [] }))
       .then((data) => {
         const fetched = (data.listings || []) as Listing[];
