@@ -1,72 +1,112 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, MapPin, Search, ShieldCheck, CheckCircle2, Zap } from 'lucide-react';
-import { Brand, Listing } from '../types';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Brand, Listing, ListingFilters } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
-import { UZBEKISTAN_REGIONS } from '../constants/uzbekistan';
 import { ListingCard } from '../components/ListingCard';
-import { BrandLogo } from '../components/BrandLogo';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { BrandDropdown, ModelDropdown } from '../components/BrandModelSelector';
+import { BrandLogo } from '../components/BrandLogo';
+import { FilterSheet } from '../components/FilterSheet';
+
+const DEFAULT_FEED_FILTERS: ListingFilters = {
+  category: '',
+  q: '',
+  brand: '',
+  model: '',
+  conditionFilter: 'all',
+  minPrice: '',
+  maxPrice: '',
+  minYear: '',
+  maxYear: '',
+  maxMileage: '',
+  region: '',
+  fuelType: '',
+  transmission: '',
+  bodyType: '',
+  color: '',
+  specs: {},
+  sort: 'featured',
+};
 
 export function HomePage() {
-  const { lang, navigate, categories, brands, recentlyViewedIds } = useApp();
+  const { lang, navigate, categories, brands, selectedRegion, setSelectedRegion } = useApp();
   const t = useTranslations(lang);
 
-  const [allListings, setAllListings] = useState<Listing[]>([]);
-  const [regionStats, setRegionStats] = useState<{ region: string; count: number }[]>([]);
-  const [activeTab, setActiveTab] = useState<'latest' | 'recommended'>('latest');
+  const [filters, setFilters] = useState<ListingFilters>({
+    ...DEFAULT_FEED_FILTERS,
+    region: selectedRegion,
+  });
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
-  // Hero search state
-  const [selectedCategory, setSelectedCategory] = useState('');
-  const [q, setQ] = useState('');
-  const [brand, setBrand] = useState('');
-  const [model, setModel] = useState('');
-  const [region, setRegion] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
+  // Sync top bar region picker with feed filters
+  useEffect(() => {
+    setFilters((prev) => (prev.region === selectedRegion ? prev : { ...prev, region: selectedRegion }));
+  }, [selectedRegion]);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    Promise.all([fetch('/api/listings?limit=48').then((r) => r.json()), fetch('/api/regions/stats').then((r) => r.json())])
-      .then(([listingsData, regData]) => {
-        if (!active) return;
-        setAllListings(listingsData.listings || []);
-        setRegionStats(regData.regions || []);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setLoading(true);
+      const params = new URLSearchParams();
+      if (filters.category) params.set('category', filters.category);
+      if (filters.q.trim()) params.set('q', filters.q.trim());
+      if (filters.brand) params.set('brand', filters.brand);
+      if (filters.model) params.set('model', filters.model);
+      if (filters.conditionFilter && filters.conditionFilter !== 'all') {
+        params.set('conditionFilter', filters.conditionFilter);
+      }
+      if (filters.minPrice) params.set('minPrice', filters.minPrice);
+      if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
+      if (filters.minYear) params.set('minYear', filters.minYear);
+      if (filters.maxYear) params.set('maxYear', filters.maxYear);
+      if (filters.maxMileage) params.set('maxMileage', filters.maxMileage);
+      if (filters.region) params.set('region', filters.region);
+      if (filters.fuelType) params.set('fuelType', filters.fuelType);
+      if (filters.transmission) params.set('transmission', filters.transmission);
+      if (filters.bodyType) params.set('bodyType', filters.bodyType);
+      if (filters.color) params.set('color', filters.color);
+      const nonEmptySpecs = Object.fromEntries(
+        Object.entries(filters.specs).filter(([, v]) => String(v).trim() !== '')
+      );
+      if (Object.keys(nonEmptySpecs).length > 0) {
+        params.set('specs', JSON.stringify(nonEmptySpecs));
+      }
+      if (filters.sort) params.set('sort', filters.sort);
+      params.set('limit', '60');
+
+      fetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
+        .then((res) => res.json())
+        .then((data) => {
+          setListings(data.listings || []);
+          setTotal(data.total || 0);
+        })
+        .catch((err) => {
+          if (err.name !== 'AbortError') {
+            setListings([]);
+          }
+        })
+        .finally(() => setLoading(false));
+    }, 120);
+
     return () => {
-      active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, []);
+  }, [filters]);
 
-  const handleHeroSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    navigate({
-      name: 'catalog',
-      initialFilters: {
-        category: selectedCategory,
-        q,
-        brand,
-        model,
-        region,
-        maxPrice,
-      },
-    });
-  };
-
-  const visiblePopularBrands = useMemo(() => {
-    if (selectedCategory) {
+  const activeCategoryBrands = useMemo(() => {
+    if (filters.category) {
       return brands
-        .filter((b) => b.category_slug === selectedCategory && b.popular === 1)
-        .slice(0, 10);
+        .filter((b) => b.category_slug === filters.category && b.name !== 'Other brands')
+        .sort((a, b) => b.popular - a.popular || b.listing_count - a.listing_count)
+        .slice(0, 12);
     }
     const byName = new Map<string, Brand>();
     for (const b of brands) {
-      if (b.popular !== 1) continue;
+      if (b.popular !== 1 || b.name === 'Other brands') continue;
       const existing = byName.get(b.name);
       if (!existing) {
         byName.set(b.name, { ...b });
@@ -76,421 +116,361 @@ export function HomePage() {
     }
     return Array.from(byName.values())
       .sort((a, b) => b.listing_count - a.listing_count || a.name.localeCompare(b.name))
-      .slice(0, 10);
-  }, [brands, selectedCategory]);
+      .slice(0, 12);
+  }, [brands, filters.category]);
 
-  const premiumListings = allListings.filter((l) => l.is_premium === 1).slice(0, 6);
-  const latestListings = [...allListings]
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 6);
-  const recommendedListings = allListings.filter((l) => l.is_recommended === 1).slice(0, 6);
-  const activeGridListings = activeTab === 'latest' ? latestListings : recommendedListings;
+  const activeFilterCount = useMemo(() => {
+    let cnt = 0;
+    if (filters.category) cnt++;
+    if (filters.brand) cnt++;
+    if (filters.model) cnt++;
+    if (filters.minPrice || filters.maxPrice) cnt++;
+    if (filters.minYear || filters.maxYear) cnt++;
+    if (filters.maxMileage) cnt++;
+    if (filters.region) cnt++;
+    if (filters.fuelType) cnt++;
+    if (filters.transmission) cnt++;
+    if (filters.color) cnt++;
+    cnt += Object.values(filters.specs).filter((v) => String(v).trim() !== '').length;
+    return cnt;
+  }, [filters]);
 
-  const recentVehicles = recentlyViewedIds
-    .map((id) => allListings.find((l) => l.id === id))
-    .filter((item): item is Listing => Boolean(item))
-    .slice(0, 3);
+  const resetAllFilters = () => {
+    setSelectedRegion('');
+    setFilters(DEFAULT_FEED_FILTERS);
+  };
 
-  const regionCountMap = new Map(regionStats.map((r) => [r.region, r.count]));
-  const totalListingCount = categories.reduce((sum, c) => sum + c.listing_count, 0) || allListings.length;
+  const handleFilterSheetChange = (next: ListingFilters) => {
+    if (next.region !== selectedRegion) {
+      setSelectedRegion(next.region);
+    }
+    setFilters(next);
+  };
 
   return (
-    <div className="min-h-screen">
-      {/* 1. Storefront Hero + Category Tabs + Large Search Section */}
-      <section className="relative bg-[#0B192C] text-white">
-        <div className="absolute inset-0 overflow-hidden">
-          <img
-            src="/src/assets/images/hero_uzbekistan_suv_1796378014294.jpg"
-            alt="HAOavto Uzbekistan Multi-Category Vehicle Marketplace"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center opacity-50"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#06101E]/95 via-[#0B192C]/82 to-[#0B192C]/50" />
-        </div>
-
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
-          <div className="max-w-3xl">
-            <p className="text-xs font-mono uppercase tracking-widest text-blue-300 mb-3">{t.hero.kicker}</p>
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white text-balance leading-[1.12]">
-              {t.hero.title}
-            </h1>
-            <p className="mt-4 text-base sm:text-lg text-slate-200 max-w-2xl leading-relaxed">{t.hero.subtitle}</p>
+    <div className="min-h-screen bg-white">
+      <div className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-3 pb-24 space-y-4">
+        {/* 1. Mobile Search Input + Filter Icon Trigger */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4.5 h-4.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={filters.q}
+              onChange={(e) => setFilters((prev) => ({ ...prev, q: e.target.value }))}
+              placeholder={t.mobile.searchPlaceholder}
+              className="w-full h-[46px] pl-10 pr-9 text-sm bg-slate-100/90 border border-transparent rounded-2xl text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-500 transition-colors"
+            />
+            {filters.q && (
+              <button
+                type="button"
+                onClick={() => setFilters((prev) => ({ ...prev, q: '' }))}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200/80 text-slate-600 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* Interactive Category Selector Tabs */}
-          <div className="mt-8 flex items-center gap-2 overflow-x-auto pb-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory('');
-                setBrand('');
-                setModel('');
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] ${
-                selectedCategory === ''
-                  ? 'bg-white text-[#0B192C] border-white shadow-sm'
-                  : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
-              }`}
-            >
-              <span>{t.hero.allCategories}</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => setFilterSheetOpen(true)}
+            aria-label={t.catalog.filters}
+            className={`relative h-[46px] px-3.5 rounded-2xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+              activeFilterCount > 0
+                ? 'bg-blue-50 border-blue-200 text-blue-700'
+                : 'bg-slate-100/90 border-transparent text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <SlidersHorizontal className="w-4.5 h-4.5" />
+            <span className="hidden sm:inline">{t.catalog.filters}</span>
+            {activeFilterCount > 0 && (
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-r from-blue-600 to-violet-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
 
+        {/* 2. Segmented Condition Toggle: Barchasi | Yangi | Yurgan */}
+        <div className="bg-slate-100/90 p-1 rounded-2xl grid grid-cols-3 gap-1">
+          {(
+            [
+              { key: 'all', label: t.mobile.filterAll },
+              { key: 'new', label: t.mobile.filterNew },
+              { key: 'used', label: t.mobile.filterUsed },
+            ] as const
+          ).map((item) => {
+            const active = (filters.conditionFilter || 'all') === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setFilters((prev) => ({ ...prev, conditionFilter: item.key }))}
+                className={`py-2 text-xs sm:text-sm rounded-xl transition-all cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#0F172A] font-bold shadow-xs'
+                    : 'text-slate-500 font-semibold hover:text-slate-900'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3. Horizontally Scrollable Categories */}
+        <section aria-label={t.home.categoriesTitle}>
+          <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 md:grid md:grid-cols-6">
             {categories
               .filter((c) => c.is_active === 1)
               .map((cat) => {
-                const active = selectedCategory === cat.slug;
+                const active = filters.category === cat.slug;
                 return (
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedCategory(cat.slug);
-                      setBrand('');
-                      setModel('');
-                    }}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] ${
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        category: prev.category === cat.slug ? '' : cat.slug,
+                        brand: '',
+                        model: '',
+                        specs: {},
+                      }))
+                    }
+                    className={`min-w-[116px] md:min-w-0 p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 shrink-0 ${
                       active
-                        ? 'bg-white text-[#0B192C] border-white shadow-sm'
-                        : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                        ? 'bg-gradient-to-br from-blue-600 to-violet-600 border-transparent text-white shadow-md shadow-blue-600/15'
+                        : 'bg-slate-50/90 border-slate-200/70 hover:border-blue-300 text-[#0F172A]'
                     }`}
                   >
-                    <CategoryIcon icon={cat.icon} className={`w-4 h-4 ${active ? 'text-blue-700' : 'text-blue-300'}`} />
-                    <span>{lang === 'uz' ? cat.name_uz : cat.name_ru}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                          active ? 'bg-white/20 text-white' : 'bg-white text-blue-600 shadow-2xs'
+                        }`}
+                      >
+                        <CategoryIcon icon={cat.icon} className="w-4.5 h-4.5" />
+                      </span>
+                      <span
+                        className={`text-[11px] font-mono tabular-nums ${
+                          active ? 'text-blue-100' : 'text-slate-400'
+                        }`}
+                      >
+                        {cat.listing_count}
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold leading-snug line-clamp-2">
+                      {lang === 'uz' ? cat.name_uz : cat.name_ru}
+                    </span>
                   </button>
                 );
               })}
           </div>
+        </section>
 
-          {/* Search Panel */}
-          <form
-            onSubmit={handleHeroSearch}
-            className="mt-2 bg-white text-slate-900 rounded-2xl p-4 sm:p-5 shadow-2xl border border-slate-200/80"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-              <div className="lg:col-span-2 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder={t.hero.searchPlaceholder}
-                  className="w-full pl-10 pr-3 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600 min-h-[44px]"
-                />
-              </div>
-
-              <BrandDropdown
-                value={brand}
-                category={selectedCategory}
-                onChange={(nextBrand) => {
-                  setBrand(nextBrand);
-                  setModel('');
-                }}
-                brands={brands}
-                allowAll
-              />
-
-              <ModelDropdown
-                brand={brand}
-                category={selectedCategory}
-                value={model}
-                onChange={(nextModel) => setModel(nextModel)}
-                allowAll
-              />
-
-              <select
-                value={region}
-                onChange={(e) => setRegion(e.target.value)}
-                aria-label={t.catalog.region}
-                className="w-full px-3.5 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600 min-h-[44px]"
-              >
-                <option value="">{t.hero.allRegions}</option>
-                {UZBEKISTAN_REGIONS.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="submit"
-                className="w-full px-5 py-3 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap min-h-[44px]"
-              >
-                {t.hero.findCars}
-              </button>
-            </div>
-
-            <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-              <div className="flex flex-wrap items-center gap-4">
-                <span className="font-mono tabular-nums">
-                  {totalListingCount} {t.home.listingsCount}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{t.hero.regionsCoverage}</span>
-                <span aria-hidden="true">·</span>
-                <span>{t.hero.directContact}</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <label htmlFor="hero-max-price" className="text-slate-500">
-                  {t.hero.maxPrice}:
-                </label>
-                <select
-                  id="hero-max-price"
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                  className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-mono text-slate-800"
-                >
-                  <option value="">{t.catalog.all}</option>
-                  <option value="200000000">200 000 000</option>
-                  <option value="350000000">350 000 000</option>
-                  <option value="500000000">500 000 000</option>
-                  <option value="1000000000">1 000 000 000</option>
-                </select>
-              </div>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      {/* 2. Vehicle Categories Overview */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-[#0B192C]">{t.home.categoriesTitle}</h2>
-            <p className="text-sm text-slate-500 mt-1">{t.home.categoriesSubtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate({ name: 'catalog' })}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap"
-          >
-            <span>{t.home.viewAllCatalog}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {categories
-            .filter((c) => c.is_active === 1)
-            .map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => navigate({ name: 'catalog', initialFilters: { category: cat.slug } })}
-                className="group bg-white border border-slate-200 hover:border-blue-600 rounded-xl p-4 text-left transition-colors cursor-pointer flex flex-col justify-between gap-3"
-              >
-                <div className="w-10 h-10 rounded-lg bg-slate-50 group-hover:bg-blue-50 border border-slate-200/70 flex items-center justify-center transition-colors">
-                  <CategoryIcon icon={cat.icon} className="w-5 h-5 text-blue-700" />
-                </div>
-                <div>
-                  <p className="font-display font-semibold text-sm text-[#0B192C] group-hover:text-blue-700 transition-colors leading-snug">
-                    {lang === 'uz' ? cat.name_uz : cat.name_ru}
-                  </p>
-                  <p className="text-xs text-slate-500 font-mono tabular-nums mt-1">
-                    {cat.listing_count} {t.home.listingsCount}
-                  </p>
-                </div>
-              </button>
-            ))}
-        </div>
-      </section>
-
-      {/* 3. Popular Brands (scoped by selected category tab if active) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6">
-        <div className="flex items-center justify-between gap-4 mb-6">
-          <h2 className="font-display text-2xl font-bold text-[#0B192C]">{t.home.popularBrands}</h2>
-          <button
-            type="button"
-            onClick={() => navigate({ name: 'catalog', initialFilters: selectedCategory ? { category: selectedCategory } : undefined })}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap"
-          >
-            <span>{t.home.viewAllCatalog}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-          {visiblePopularBrands.map((b) => (
-            <button
-              key={`${b.id}-${b.name}`}
-              type="button"
-              onClick={() =>
-                navigate({
-                  name: 'catalog',
-                  initialFilters: {
-                    ...(selectedCategory ? { category: selectedCategory } : {}),
-                    brand: b.name,
-                  },
-                })
-              }
-              className="group bg-white border border-slate-200 hover:border-blue-600 rounded-xl p-4 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+        {/* 4. Swipeable Promotional Banners */}
+        <section aria-label="Promotions">
+          <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x md:grid md:grid-cols-3">
+            {/* Banner 1: Uzum Avto style soft blue-lavender sell banner */}
+            <div
+              onClick={() => navigate({ name: 'sell' })}
+              className="snap-start shrink-0 w-[86%] sm:w-[70%] md:w-auto rounded-2xl bg-gradient-to-r from-sky-100 via-blue-100 to-violet-100 p-4 flex items-center justify-between gap-3 cursor-pointer border border-blue-200/50 hover:shadow-md transition-shadow"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <BrandLogo brand={b.name} size="md" />
-                <div className="min-w-0">
-                  <p className="font-display font-semibold text-[#0B192C] group-hover:text-blue-700 transition-colors truncate">
-                    {b.name}
-                  </p>
-                  <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
-                    {b.listing_count} {t.home.listingsCount}
-                  </p>
-                </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="font-display text-sm sm:text-base font-extrabold text-[#0F172A] leading-tight">
+                  {t.mobile.banner1Title}
+                </p>
+                <p className="text-xs text-slate-600 line-clamp-2">{t.mobile.banner1Desc}</p>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-violet-700 pt-0.5">
+                  <span>{t.mobile.banner1Cta}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
               </div>
-              <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 transition-colors shrink-0" />
-            </button>
-          ))}
-        </div>
-      </section>
+              <img
+                src="/src/assets/images/car_chevrolet_tracker_1796378014392.jpg"
+                alt={t.mobile.banner1Title}
+                className="w-24 h-20 object-cover rounded-xl shadow-xs shrink-0"
+              />
+            </div>
 
-      {/* 4. Premium Listings */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
-          <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0B192C]">{t.home.premiumTitle}</h2>
-            <p className="text-sm text-slate-500 mt-1">{t.home.premiumSubtitle}</p>
+            {/* Banner 2: Deep Blue-Purple EV Highlight */}
+            <div
+              onClick={() =>
+                setFilters((prev) => ({ ...prev, category: 'electric', brand: '', model: '', specs: {} }))
+              }
+              className="snap-start shrink-0 w-[86%] sm:w-[70%] md:w-auto rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 p-4 text-white flex items-center justify-between gap-3 cursor-pointer shadow-sm shadow-blue-600/15"
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="font-display text-sm sm:text-base font-extrabold leading-tight">
+                  {t.mobile.banner2Title}
+                </p>
+                <p className="text-xs text-blue-100 line-clamp-2">{t.mobile.banner2Desc}</p>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-white pt-0.5">
+                  <span>{t.mobile.banner2Cta}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <img
+                src="/src/assets/images/car_byd_song_plus_1796378016252.jpg"
+                alt={t.mobile.banner2Title}
+                className="w-24 h-20 object-cover rounded-xl ring-2 ring-white/25 shrink-0"
+              />
+            </div>
+
+            {/* Banner 3: Heavy & Commercial Equipment */}
+            <div
+              onClick={() =>
+                setFilters((prev) => ({ ...prev, category: 'special', brand: '', model: '', specs: {} }))
+              }
+              className="snap-start shrink-0 w-[86%] sm:w-[70%] md:w-auto rounded-2xl bg-gradient-to-r from-[#0F172A] to-blue-900 p-4 text-white flex items-center justify-between gap-3 cursor-pointer shadow-sm"
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="font-display text-sm sm:text-base font-extrabold leading-tight">
+                  {t.mobile.banner3Title}
+                </p>
+                <p className="text-xs text-slate-300 line-clamp-2">{t.mobile.banner3Desc}</p>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-300 pt-0.5">
+                  <span>{t.mobile.banner3Cta}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <img
+                src="/src/assets/images/hero_uzbekistan_suv_1796378014294.jpg"
+                alt={t.mobile.banner3Title}
+                className="w-24 h-20 object-cover rounded-xl ring-2 ring-white/20 shrink-0"
+              />
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate({ name: 'catalog', initialFilters: { sort: 'featured' } })}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap"
-          >
-            <span>{t.home.viewAllCatalog}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+        </section>
+
+        {/* 5. Quick Brand Filter Strip ("Tezroq toping") */}
+        {activeCategoryBrands.length > 0 && (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-violet-600" />
+                <span>{t.mobile.quickFind}</span>
+              </h2>
+              {filters.brand && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, brand: '', model: '' }))}
+                  className="text-xs font-semibold text-blue-600 cursor-pointer"
+                >
+                  {t.catalog.all}
+                </button>
+              )}
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              {activeCategoryBrands.map((b) => {
+                const active = filters.brand === b.name;
+                return (
+                  <button
+                    key={`${b.id}-${b.name}`}
+                    type="button"
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        brand: prev.brand === b.name ? '' : b.name,
+                        model: '',
+                      }))
+                    }
+                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white border-slate-200/80 text-slate-700 hover:border-blue-400'
+                    }`}
+                  >
+                    <BrandLogo brand={b.name} size="sm" />
+                    <span>{b.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 6. Active Feed Header + Sort + Reset */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F172A]">
+              {filters.brand
+                ? `${filters.brand}${filters.model ? ` ${filters.model}` : ''}`
+                : t.mobile.feedTitle}
+            </h1>
+            <span className="text-xs font-mono font-semibold text-blue-700 tabular-nums">
+              ({total})
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-violet-700 bg-violet-50 rounded-xl cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{t.catalog.resetFilters}</span>
+              </button>
+            )}
+
+            <select
+              value={filters.sort}
+              onChange={(e) => setFilters((prev) => ({ ...prev, sort: e.target.value as ListingFilters['sort'] }))}
+              aria-label={t.catalog.sortBy}
+              className="px-2.5 py-1.5 text-xs font-semibold bg-slate-100 rounded-xl text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="featured">{t.catalog.sortFeatured}</option>
+              <option value="newest">{t.catalog.sortNewest}</option>
+              <option value="price_asc">{t.catalog.sortPriceAsc}</option>
+              <option value="price_desc">{t.catalog.sortPriceDesc}</option>
+              <option value="year_desc">{t.catalog.sortYearDesc}</option>
+              <option value="mileage_asc">{t.catalog.sortMileageAsc}</option>
+            </select>
+          </div>
         </div>
 
+        {/* 7. Vertical Scrolling Vehicle Feed (1 col mobile, 2 cols tablet, 3 cols desktop) */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="h-80 bg-slate-200/70 rounded-xl animate-pulse" />
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div key={n} className="h-72 bg-slate-100 rounded-2xl animate-pulse" />
             ))}
+          </div>
+        ) : listings.length === 0 ? (
+          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-8 text-center space-y-3">
+            <h3 className="font-display text-lg font-bold text-[#0F172A]">{t.catalog.emptyTitle}</h3>
+            <p className="text-sm text-slate-500 max-w-md mx-auto">{t.catalog.emptyDesc}</p>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
+            >
+              {t.catalog.resetFilters}
+            </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {premiumListings.map((listing) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
+            {listings.map((listing) => (
               <ListingCard key={listing.id} listing={listing} />
             ))}
           </div>
         )}
-      </section>
+      </div>
 
-      {/* 5. Latest & Recommended Vehicles */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-slate-200">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-fit">
-            <button
-              type="button"
-              onClick={() => setActiveTab('latest')}
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === 'latest' ? 'bg-white text-[#0B192C] shadow-xs' : 'text-slate-600 hover:text-[#0B192C]'
-              }`}
-            >
-              {t.home.latestTab}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('recommended')}
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === 'recommended' ? 'bg-white text-[#0B192C] shadow-xs' : 'text-slate-600 hover:text-[#0B192C]'
-              }`}
-            >
-              {t.home.recommendedTab}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate({ name: 'catalog', initialFilters: { sort: activeTab === 'latest' ? 'newest' : 'featured' } })}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap"
-          >
-            <span>{t.home.viewAllCatalog}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {activeGridListings.map((listing) => (
-            <ListingCard key={listing.id} listing={listing} />
-          ))}
-        </div>
-      </section>
-
-      {/* 6. Recently Viewed (if any) */}
-      {recentVehicles.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-slate-200">
-          <h2 className="font-display text-2xl font-bold text-[#0B192C] mb-6">{t.home.recentlyViewed}</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {recentVehicles.map((listing) => (
-              <ListingCard key={listing.id} listing={listing} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* 7. Popular Regions & Marketplace Trust */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-slate-200">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-          <div className="lg:col-span-7">
-            <h2 className="font-display text-2xl font-bold text-[#0B192C] mb-5">{t.home.browseByRegion}</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {UZBEKISTAN_REGIONS.slice(0, 9).map((reg) => {
-                const count = regionCountMap.get(reg) ?? 0;
-                return (
-                  <button
-                    key={reg}
-                    type="button"
-                    onClick={() => navigate({ name: 'catalog', initialFilters: { region: reg } })}
-                    className="flex items-center justify-between gap-2 px-4 py-3 bg-white border border-slate-200 hover:border-blue-600 rounded-xl text-left transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2 text-sm font-medium text-[#0B192C] truncate">
-                      <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                      <span className="truncate">{reg}</span>
-                    </span>
-                    <span className="text-xs font-mono tabular-nums text-slate-500 shrink-0">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 bg-[#0B192C] text-white rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
-            <div>
-              <h2 className="font-display text-2xl font-bold">{t.home.whyTitle}</h2>
-              <div className="mt-6 space-y-5">
-                <div className="flex items-start gap-3.5">
-                  <CheckCircle2 className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">{t.home.why1Title}</h3>
-                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">{t.home.why1Desc}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3.5">
-                  <ShieldCheck className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">{t.home.why2Title}</h3>
-                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">{t.home.why2Desc}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3.5">
-                  <Zap className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">{t.home.why3Title}</h3>
-                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">{t.home.why3Desc}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => navigate({ name: 'sell' })}
-              className="mt-8 w-full py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
-            >
-              {t.nav.sellCar}
-            </button>
-          </div>
-        </div>
-      </section>
+      <FilterSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        filters={filters}
+        onChange={handleFilterSheetChange}
+        onReset={resetAllFilters}
+        totalCount={total}
+      />
     </div>
   );
 }

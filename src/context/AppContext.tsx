@@ -6,6 +6,8 @@ interface AppContextValue {
   setLang: (lang: Language) => void;
   route: PageRoute;
   navigate: (next: PageRoute) => void;
+  selectedRegion: string;
+  setSelectedRegion: (region: string) => void;
   user: User | null;
   token: string | null;
   adminToken: string | null;
@@ -35,6 +37,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Language>('uz');
   const [route, setRoute] = useState<PageRoute>({ name: 'home' });
+  const [selectedRegion, setSelectedRegion] = useState<string>('');
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -71,8 +74,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const fetchFavorites = useCallback(async (authToken: string) => {
+  const fetchFavorites = useCallback(async (authToken: string, guestIds: number[] = []) => {
     try {
+      for (const gid of guestIds) {
+        await fetch(`/api/favorites/${gid}`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+      }
       const res = await fetch('/api/favorites', {
         headers: { Authorization: `Bearer ${authToken}` },
       });
@@ -94,9 +103,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setToken(newToken);
       setUser(newUser);
       setAuthModalOpen(false);
-      fetchFavorites(newToken);
+      fetchFavorites(newToken, favoriteIds);
     },
-    [fetchFavorites]
+    [fetchFavorites, favoriteIds]
   );
 
   const logoutSession = useCallback(() => {
@@ -125,13 +134,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const toggleFavorite = useCallback(
     async (listingId: number) => {
-      if (!token) {
-        setAuthModalMode('login');
-        setAuthModalOpen(true);
-        return;
-      }
       const isFav = favoriteIds.includes(listingId);
       setFavoriteIds((prev) => (isFav ? prev.filter((id) => id !== listingId) : [...prev, listingId]));
+      if (!token) return;
       try {
         await fetch(`/api/favorites/${listingId}`, {
           method: isFav ? 'DELETE' : 'POST',
@@ -167,6 +172,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLang,
         route,
         navigate,
+        selectedRegion,
+        setSelectedRegion,
         user,
         token,
         adminToken,

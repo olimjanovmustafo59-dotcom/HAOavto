@@ -305,8 +305,15 @@ function validateSpecsForCategory(
 
 // ==================== AUTH ROUTES ====================
 
+function sanitizeTelegramHandle(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim().replace(/^@+/, '').replace(/^https?:\/\/t\.me\//i, '');
+  if (!cleaned) return '';
+  return /^[a-zA-Z0-9_]{3,32}$/.test(cleaned) ? cleaned : '';
+}
+
 app.post('/api/auth/register', (req: Request, res: Response) => {
-  const { name, email, phone, password, region, accountType } = req.body ?? {};
+  const { name, email, phone, telegram, password, region, accountType } = req.body ?? {};
   if (
     typeof name !== 'string' ||
     typeof email !== 'string' ||
@@ -321,6 +328,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
   const cleanPhone = phone.trim();
+  const cleanTelegram = sanitizeTelegramHandle(telegram);
   const cleanRegion = region.trim();
   const cleanAccountType = accountType === 'dealer' ? 'dealer' : 'private';
 
@@ -351,10 +359,10 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   const now = new Date().toISOString();
   const result = db
     .prepare(
-      `INSERT INTO users (name, email, phone, password_hash, role, account_type, region, verified, banned, created_at)
-       VALUES (?, ?, ?, ?, 'user', ?, ?, 0, 0, ?)`
+      `INSERT INTO users (name, email, phone, telegram, password_hash, role, account_type, region, verified, banned, created_at)
+       VALUES (?, ?, ?, ?, ?, 'user', ?, ?, 0, 0, ?)`
     )
-    .run(cleanName, cleanEmail, cleanPhone, passwordHash, cleanAccountType, cleanRegion, now);
+    .run(cleanName, cleanEmail, cleanPhone, cleanTelegram, passwordHash, cleanAccountType, cleanRegion, now);
 
   const userId = Number(result.lastInsertRowid);
 
@@ -371,7 +379,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   );
 
   const user = db
-    .prepare('SELECT id, name, email, phone, role, account_type, region, verified, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, phone, telegram, role, account_type, region, verified, created_at FROM users WHERE id = ?')
     .get(userId);
   const token = signToken({ sub: String(userId), userId, role: 'user' });
   res.status(201).json({ token, user });
@@ -386,7 +394,7 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
   const cleanEmail = email.trim().toLowerCase();
   const user = db
     .prepare(
-      'SELECT id, name, email, phone, password_hash, role, account_type, region, verified, banned, created_at FROM users WHERE email = ?'
+      'SELECT id, name, email, phone, telegram, password_hash, role, account_type, region, verified, banned, created_at FROM users WHERE email = ?'
     )
     .get(cleanEmail) as
     | {
@@ -394,6 +402,7 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
         name: string;
         email: string;
         phone: string;
+        telegram: string;
         password_hash: string | null;
         role: string;
         account_type: string;
@@ -424,7 +433,7 @@ app.get('/api/auth/me', authenticateToken, (req: AuthedRequest, res: Response) =
     return;
   }
   const user = db
-    .prepare('SELECT id, name, email, phone, role, account_type, region, verified, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, phone, telegram, role, account_type, region, verified, created_at FROM users WHERE id = ?')
     .get(req.auth?.userId);
   if (!user) {
     res.status(404).json({ error: 'User not found' });
@@ -438,9 +447,10 @@ app.patch('/api/auth/me', authenticateToken, (req: AuthedRequest, res: Response)
     res.status(403).json({ error: 'User account required' });
     return;
   }
-  const { name, phone, region, account_type } = req.body ?? {};
+  const { name, phone, telegram, region, account_type } = req.body ?? {};
   const cleanName = typeof name === 'string' ? name.trim() : '';
   const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+  const cleanTelegram = sanitizeTelegramHandle(telegram);
   const cleanRegion = typeof region === 'string' ? region.trim() : '';
   const cleanType = account_type === 'dealer' ? 'dealer' : 'private';
 
@@ -449,16 +459,17 @@ app.patch('/api/auth/me', authenticateToken, (req: AuthedRequest, res: Response)
     return;
   }
 
-  db.prepare('UPDATE users SET name = ?, phone = ?, region = ?, account_type = ? WHERE id = ?').run(
+  db.prepare('UPDATE users SET name = ?, phone = ?, telegram = ?, region = ?, account_type = ? WHERE id = ?').run(
     cleanName,
     cleanPhone,
+    cleanTelegram,
     cleanRegion,
     cleanType,
     req.auth.userId
   );
 
   const updated = db
-    .prepare('SELECT id, name, email, phone, role, account_type, region, verified, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, phone, telegram, role, account_type, region, verified, created_at FROM users WHERE id = ?')
     .get(req.auth.userId);
   res.json({ user: updated });
 });
@@ -610,11 +621,13 @@ app.get('/api/regions/stats', (_req: Request, res: Response) => {
 app.get('/api/listings', (req: Request, res: Response) => {
   const {
     q,
+    ids,
     category,
     brand,
     brandId,
     model,
     modelId,
+    conditionFilter,
     minPrice,
     maxPrice,
     minYear,
@@ -636,6 +649,20 @@ app.get('/api/listings', (req: Request, res: Response) => {
   const conditions: string[] = ["l.status = 'approved'"];
   const params: (string | number)[] = [];
 
+  if (typeof ids === 'string' && ids.trim()) {
+    const idList = ids
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 50);
+    if (idList.length === 0) {
+      res.json({ total: 0, listings: [] });
+      return;
+    }
+    conditions.push(`l.id IN (${idList.map(() => '?').join(',')})`);
+    params.push(...idList);
+  }
+
   if (typeof category === 'string' && category.trim()) {
     const catTrim = category.trim();
     if (/^\d+$/.test(catTrim)) {
@@ -645,6 +672,12 @@ app.get('/api/listings', (req: Request, res: Response) => {
       conditions.push('l.category_slug = ?');
       params.push(catTrim);
     }
+  }
+
+  if (conditionFilter === 'new') {
+    conditions.push("(l.condition = 'new' OR l.mileage_km <= 500)");
+  } else if (conditionFilter === 'used') {
+    conditions.push("l.condition != 'new' AND l.mileage_km > 0");
   }
 
   if (typeof q === 'string' && q.trim()) {
@@ -808,7 +841,7 @@ app.get('/api/listings/:id', optionalAuth, (req: AuthedRequest, res: Response) =
   const row = db
     .prepare(
       `SELECT l.*, c.name_uz as category_name_uz, c.name_ru as category_name_ru,
-              u.name as seller_name, u.phone as seller_phone, u.account_type as seller_type,
+              u.name as seller_name, u.phone as seller_phone, u.telegram as seller_telegram, u.account_type as seller_type,
               u.verified as seller_verified, u.region as seller_region, u.created_at as seller_joined_at
        FROM listings l
        JOIN users u ON l.seller_id = u.id

@@ -3,6 +3,7 @@ export type Language = 'uz' | 'ru';
 export type PageRoute =
   | { name: 'home' }
   | { name: 'catalog'; initialFilters?: Partial<ListingFilters> }
+  | { name: 'favorites' }
   | { name: 'detail'; id: number }
   | { name: 'sell'; editListing?: Listing }
   | { name: 'account'; tab?: 'profile' | 'listings' | 'favorites' | 'messages' | 'notifications' }
@@ -14,6 +15,7 @@ export interface User {
   name: string;
   email: string;
   phone: string;
+  telegram?: string;
   role: 'user' | 'admin';
   account_type: 'private' | 'dealer';
   region: string;
@@ -110,6 +112,7 @@ export interface Listing {
   updated_at: string;
   seller_name?: string;
   seller_phone?: string;
+  seller_telegram?: string;
   seller_email?: string;
   seller_type?: 'private' | 'dealer';
   seller_verified?: number;
@@ -122,6 +125,7 @@ export interface ListingFilters {
   q: string;
   brand: string;
   model: string;
+  conditionFilter?: 'all' | 'new' | 'used';
   minPrice: string;
   maxPrice: string;
   minYear: string;

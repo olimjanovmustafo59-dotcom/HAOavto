@@ -1,7 +1,13 @@
 import { Heart, Scale, ShieldCheck } from 'lucide-react';
 import { Listing } from '../types';
 import { useApp } from '../context/AppContext';
-import { formatKm, formatUzs, getPrimaryListingSubtitle, useTranslations } from '../i18n/translations';
+import {
+  formatKm,
+  formatRelativeTime,
+  formatUzs,
+  getPrimaryListingSubtitle,
+  useTranslations,
+} from '../i18n/translations';
 import { VehicleImage } from './VehicleImage';
 
 interface ListingCardProps {
@@ -15,31 +21,35 @@ export function ListingCard({ listing }: ListingCardProps) {
   const isFavorite = favoriteIds.includes(listing.id);
   const isCompared = compareIds.includes(listing.id);
 
-  const categoryName = lang === 'uz' ? listing.category_name_uz : listing.category_name_ru;
   const primaryMetric =
     listing.category_slug === 'special' && listing.specs?.working_hours !== undefined
-      ? `${new Intl.NumberFormat('ru-RU').format(Number(listing.specs.working_hours))} ${lang === 'uz' ? 'soat' : 'м/ч'}`
+      ? `${new Intl.NumberFormat('ru-RU').format(Number(listing.specs.working_hours))} ${lang === 'uz' ? 'moto-soat' : 'м/ч'}`
       : formatKm(listing.mileage_km, lang);
 
-  return (
-    <article className="group bg-white border border-slate-200 rounded-xl overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:border-blue-300 flex flex-col">
-      {/* Image Container: ~68% visual anchor on neutral backdrop */}
-      <div
-        onClick={() => navigate({ name: 'detail', id: listing.id })}
-        className="relative aspect-[4/3] bg-slate-100 overflow-hidden cursor-pointer"
-      >
-        <VehicleImage
-          src={listing.images[0]}
-          alt={listing.title}
-          categorySlug={listing.category_slug}
-          bodyType={listing.body_type}
-          color={listing.color}
-          brand={listing.brand}
-          model={listing.model}
-          className="transition-transform duration-300 group-hover:scale-[1.03]"
-        />
+  const displayTitle =
+    listing.brand && listing.model
+      ? `${listing.brand} ${listing.model}, ${listing.year}`
+      : `${listing.title}, ${listing.year}`;
 
-        {/* Favorite button */}
+  const specSummary = [primaryMetric, getPrimaryListingSubtitle(listing, lang)].filter(Boolean).join(' · ');
+  const hasMultiPhotos = listing.images.length >= 2;
+
+  return (
+    <article className="bg-white border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 shadow-[0_2px_12px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_22px_rgba(37,99,235,0.09)] hover:border-blue-200 transition-all duration-200 flex flex-col gap-2.5">
+      {/* Row 1: Title + Heart Icon */}
+      <div className="flex items-start justify-between gap-2">
+        <div
+          onClick={() => navigate({ name: 'detail', id: listing.id })}
+          className="min-w-0 flex-1 cursor-pointer"
+        >
+          <h3 className="font-display text-[15px] sm:text-base font-bold text-[#0F172A] leading-snug truncate hover:text-blue-700 transition-colors">
+            {displayTitle}
+          </h3>
+          {listing.title && listing.title !== `${listing.brand} ${listing.model} ${listing.year}` && (
+            <p className="text-xs text-slate-500 truncate mt-0.5">{listing.title}</p>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={(e) => {
@@ -47,66 +57,104 @@ export function ListingCard({ listing }: ListingCardProps) {
             toggleFavorite(listing.id);
           }}
           aria-label={isFavorite ? t.detail.favoriteRemove : t.detail.favoriteAdd}
-          className={`absolute top-3 right-3 w-10 h-10 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+          className={`w-10 h-10 -mr-1.5 -mt-1.5 rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
             isFavorite
-              ? 'bg-blue-700 text-white'
-              : 'bg-white/90 text-slate-700 hover:text-blue-700 border border-slate-200/80'
+              ? 'text-violet-600 bg-violet-50'
+              : 'text-slate-600 hover:text-violet-600 hover:bg-slate-50'
           }`}
         >
-          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
+          <Heart className={`w-5 h-5 ${isFavorite ? 'fill-current' : ''}`} />
         </button>
       </div>
 
-      {/* Content Block: unboxed metadata, identical field order */}
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-        <div>
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mb-1">
-            <span className="truncate">
-              {categoryName ? `${categoryName} · ` : ''}
-              {listing.year} · {primaryMetric} · {listing.region}
-            </span>
-            {listing.is_premium === 1 && (
-              <span className="text-[11px] font-semibold text-blue-700 uppercase tracking-wider shrink-0">
-                {t.catalog.premiumTag}
-              </span>
-            )}
+      {/* Row 2: Price in UZS */}
+      <div
+        onClick={() => navigate({ name: 'detail', id: listing.id })}
+        className="flex items-baseline justify-between gap-2 cursor-pointer"
+      >
+        <p className="font-display tabular-nums text-[19px] sm:text-xl font-extrabold tracking-tight text-[#0F172A]">
+          {formatUzs(listing.price_uzs, lang)}
+        </p>
+        {listing.is_premium === 1 && (
+          <span className="text-[11px] font-bold text-violet-600 uppercase tracking-wider shrink-0">
+            TOP
+          </span>
+        )}
+      </div>
+
+      {/* Row 3: Multi-photo Horizontal Gallery Strip (Uzum Avto signature card) */}
+      <div
+        onClick={() => navigate({ name: 'detail', id: listing.id })}
+        className="relative cursor-pointer"
+      >
+        {hasMultiPhotos ? (
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar snap-x rounded-xl">
+            {listing.images.slice(0, 5).map((imgUrl, idx) => (
+              <div
+                key={imgUrl + idx}
+                className={`snap-start shrink-0 h-40 sm:h-44 rounded-xl overflow-hidden bg-slate-100 ${
+                  idx === 0 ? 'w-[68%]' : 'w-[44%]'
+                }`}
+              >
+                <VehicleImage
+                  src={imgUrl}
+                  alt={`${displayTitle} ${idx + 1}`}
+                  categorySlug={listing.category_slug}
+                  bodyType={listing.body_type}
+                  color={listing.color}
+                  brand={listing.brand}
+                  model={listing.model}
+                />
+              </div>
+            ))}
           </div>
+        ) : (
+          <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-100">
+            <VehicleImage
+              src={listing.images[0]}
+              alt={displayTitle}
+              categorySlug={listing.category_slug}
+              bodyType={listing.body_type}
+              color={listing.color}
+              brand={listing.brand}
+              model={listing.model}
+            />
+          </div>
+        )}
 
-          <h3
-            onClick={() => navigate({ name: 'detail', id: listing.id })}
-            className="font-display text-base font-semibold text-[#0B192C] truncate cursor-pointer group-hover:text-blue-700 transition-colors"
-          >
-            {listing.title}
-          </h3>
+        {listing.images.length > 1 && (
+          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-slate-950/65 text-white text-[11px] font-mono tabular-nums backdrop-blur-xs">
+            {listing.images.length} foto
+          </span>
+        )}
+      </div>
 
-          <p className="mt-1 text-xs text-slate-500 truncate">
-            {getPrimaryListingSubtitle(listing, lang)}
-          </p>
-        </div>
+      {/* Row 4: Concise Spec Summary + Unboxed Location & Date */}
+      <div className="space-y-1 pt-0.5">
+        <p className="text-xs font-medium text-slate-600 truncate tabular-nums">{specSummary}</p>
 
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-          <div>
-            <p className="font-mono tabular-nums text-base font-bold text-[#0B192C]">
-              {formatUzs(listing.price_uzs, lang)}
-            </p>
-            <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5">
-              {listing.seller_verified === 1 && <ShieldCheck className="w-3.5 h-3.5 text-blue-700 shrink-0" />}
-              <span className="truncate max-w-[140px]">
-                {listing.seller_name || (listing.seller_type === 'dealer' ? t.catalog.dealer : t.catalog.privateSeller)}
-              </span>
-            </div>
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {listing.seller_verified === 1 && <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+            <span className="truncate">
+              {listing.region}, {formatRelativeTime(listing.created_at, lang)}
+            </span>
           </div>
 
           <button
             type="button"
-            onClick={() => toggleCompare(listing.id)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleCompare(listing.id);
+            }}
+            aria-label={t.catalog.addToCompare}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors shrink-0 cursor-pointer ${
               isCompared
-                ? 'bg-[#0B192C] text-white border-[#0B192C]'
-                : 'bg-white text-slate-600 border-slate-200 hover:border-blue-600 hover:text-blue-700'
+                ? 'bg-[#0F172A] text-white'
+                : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50'
             }`}
           >
-            <Scale className="w-3.5 h-3.5" />
+            <Scale className="w-3 h-3" />
             <span>{isCompared ? t.catalog.inCompare : t.catalog.addToCompare}</span>
           </button>
         </div>

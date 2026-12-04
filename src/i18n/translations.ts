@@ -5,12 +5,49 @@ export const translations = {
     brandName: 'HAOavto',
     nav: {
       home: 'Bosh sahifa',
+      mobileHome: 'Asosiy',
+      favorites: 'Sevimlilar',
+      sellShort: "E'lon",
+      messages: 'Xabarlar',
+      profile: 'Profil',
       catalog: 'Katalog',
       compare: 'Taqqoslash',
       account: 'Kabinet',
       admin: 'Admin',
       sellCar: "E'lon berish",
       signIn: 'Kirish',
+    },
+    mobile: {
+      searchPlaceholder: 'Avtomobil yoki texnika qidiring',
+      allUzbekistan: "Butun O'zbekiston",
+      chooseLocation: 'Hududni tanlang',
+      filterAll: 'Barchasi',
+      filterNew: 'Yangi',
+      filterUsed: 'Yurgan',
+      quickFind: 'Tezroq toping',
+      feedTitle: "So'nggi e'lonlar",
+      applyFilters: "E'lonlarni ko'rish",
+      callSeller: "Qo'ng'iroq qilish",
+      writeTelegram: 'Telegram',
+      banner1Title: 'Avtoni qimmatroq soting',
+      banner1Desc: "Bepul e'lon joylang va xaridorlarni tez toping",
+      banner1Cta: "E'lon berish",
+      banner2Title: 'Elektromobillar va yangi avlod',
+      banner2Desc: "BYD, Zeekr va rasmiy dilerlardan kafolatli takliflar",
+      banner2Cta: "Ko'rish",
+      banner3Title: 'Maxsus texnika va yuk mashinalari',
+      banner3Desc: "Qurilish va logistika uchun tekshirilgan texnika",
+      banner3Cta: 'Tanlash',
+      favoritesTitle: 'Sevimlilar',
+      favoritesEmpty: "Hozircha sevimli transportlar yo'q",
+      favoritesEmptyDesc: "Yoqqan e'lonlardagi yurakcha belgisini bosing — ular shu yerda saqlanadi.",
+      goFeed: "E'lonlarni ko'rish",
+      telegramLabel: 'Telegram (@username)',
+      telegramPlaceholder: 'username (@ belgisiz)',
+      settingsSection: 'Ilova sozlamalari',
+      languageLabel: 'Ilova tili',
+      adminShortcut: 'Admin boshqaruv paneli',
+      openCompare: 'Taqqoslash sahifasi',
     },
     hero: {
       kicker: "O'zbekiston transport bozori",
@@ -326,12 +363,49 @@ export const translations = {
     brandName: 'HAOavto',
     nav: {
       home: 'Главная',
+      mobileHome: 'Главная',
+      favorites: 'Избранное',
+      sellShort: 'Подать',
+      messages: 'Сообщения',
+      profile: 'Профиль',
       catalog: 'Каталог',
       compare: 'Сравнение',
       account: 'Кабинет',
       admin: 'Админ',
       sellCar: 'Подать объявление',
       signIn: 'Войти',
+    },
+    mobile: {
+      searchPlaceholder: 'Поиск авто или техники',
+      allUzbekistan: 'Весь Узбекистан',
+      chooseLocation: 'Выберите регион',
+      filterAll: 'Все',
+      filterNew: 'Новые',
+      filterUsed: 'С пробегом',
+      quickFind: 'Быстрый подбор',
+      feedTitle: 'Свежие объявления',
+      applyFilters: 'Показать объявления',
+      callSeller: 'Позвонить',
+      writeTelegram: 'Telegram',
+      banner1Title: 'Продайте авто выгоднее',
+      banner1Desc: 'Разместите объявление и найдите покупателя быстрее',
+      banner1Cta: 'Подать',
+      banner2Title: 'Электромобили и новинки',
+      banner2Desc: 'BYD, Zeekr и проверенные дилеры по всему Узбекистану',
+      banner2Cta: 'Смотреть',
+      banner3Title: 'Спецтехника и грузовики',
+      banner3Desc: 'Проверенная техника для стройки и логистики',
+      banner3Cta: 'Выбрать',
+      favoritesTitle: 'Избранное',
+      favoritesEmpty: 'В избранном пока пусто',
+      favoritesEmptyDesc: 'Нажмите на сердечко в карточках объявлений, чтобы сохранить их здесь.',
+      goFeed: 'К объявлениям',
+      telegramLabel: 'Telegram (@username)',
+      telegramPlaceholder: 'username (без @)',
+      settingsSection: 'Настройки приложения',
+      languageLabel: 'Язык приложения',
+      adminShortcut: 'Панель администратора',
+      openCompare: 'Сравнение транспорта',
     },
     hero: {
       kicker: 'Автомобильный и транспортный маркетплейс Узбекистана',
@@ -711,4 +785,23 @@ export function getPrimaryListingSubtitle(listing: Listing, lang: Language): str
     translations[lang].labels.transmission[listing.transmission as keyof typeof translations.uz.labels.transmission] ||
     listing.transmission;
   return [fuelLabel, transLabel, listing.engine_volume].filter(Boolean).join(' · ');
+}
+
+export function formatRelativeTime(isoDate: string, lang: Language): string {
+  const diffMs = Date.now() - new Date(isoDate).getTime();
+  if (Number.isNaN(diffMs) || diffMs < 0) {
+    return lang === 'uz' ? 'hozirgina' : 'только что';
+  }
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 2) return lang === 'uz' ? 'hozirgina' : 'только что';
+  if (mins < 60) return lang === 'uz' ? `${mins} minut avval` : `${mins} мин. назад`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return lang === 'uz' ? `${hours} soat avval` : `${hours} ч. назад`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return lang === 'uz' ? 'kecha' : 'вчера';
+  if (days < 7) return lang === 'uz' ? `${days} kun avval` : `${days} дн. назад`;
+  return new Date(isoDate).toLocaleDateString(lang === 'uz' ? 'uz-UZ' : 'ru-RU', {
+    day: 'numeric',
+    month: 'short',
+  });
 }

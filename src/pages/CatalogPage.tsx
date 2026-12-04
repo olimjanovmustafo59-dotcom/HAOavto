@@ -127,11 +127,11 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
   const resetAll = () => setFilters(DEFAULT_FILTERS);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-5 pb-24">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
-          <h1 className="font-display text-3xl font-bold text-[#0B192C]">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
             {activeCategoryObj ? (lang === 'uz' ? activeCategoryObj.name_uz : activeCategoryObj.name_ru) : t.catalog.title}
           </h1>
           <p className="text-sm text-slate-500 mt-1 font-mono tabular-nums">

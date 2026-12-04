@@ -86,9 +86,9 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
 
   if (!token || !user) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-10">
-          <h1 className="font-display text-2xl font-bold text-[#0B192C]">{t.sell.authRequiredTitle}</h1>
+      <div className="max-w-xl mx-auto px-3.5 pt-6 pb-24 text-center">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-10 shadow-xs">
+          <h1 className="font-display text-2xl font-bold text-[#0F172A]">{t.sell.authRequiredTitle}</h1>
           <p className="text-sm text-slate-600 mt-2">{t.sell.authRequiredDesc}</p>
           <div className="mt-6 flex items-center justify-center gap-3">
             <button
@@ -97,7 +97,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
                 setAuthModalMode('login');
                 setAuthModalOpen(true);
               }}
-              className="px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl cursor-pointer"
+              className="px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
             >
               {t.auth.submitLogin}
             </button>
@@ -107,7 +107,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
                 setAuthModalMode('register');
                 setAuthModalOpen(true);
               }}
-              className="px-5 py-2.5 text-sm font-semibold text-[#0B192C] border border-slate-300 hover:border-blue-600 rounded-xl cursor-pointer"
+              className="px-5 py-2.5 text-sm font-semibold text-[#0F172A] border border-slate-200 hover:border-blue-500 rounded-xl cursor-pointer"
             >
               {t.auth.submitRegister}
             </button>
@@ -295,11 +295,11 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
   const stepsLabels = [t.sell.step1, t.sell.step2, t.sell.step3, t.sell.step4];
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <h1 className="font-display text-3xl font-bold text-[#0B192C]">
+    <div className="max-w-4xl mx-auto px-3.5 sm:px-6 pt-5 pb-24">
+      <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
         {editListing ? t.sell.editTitle : t.sell.title}
       </h1>
-      <p className="text-sm text-slate-500 mt-1">{t.sell.subtitle}</p>
+      <p className="text-xs sm:text-sm text-slate-500 mt-1">{t.sell.subtitle}</p>
 
       {/* Progress Tabs */}
       <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -673,7 +673,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
             <button
               type="button"
               onClick={() => goStep(step + 1)}
-              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 rounded-xl cursor-pointer"
             >
               <span>{t.sell.next}</span>
               <ArrowRight className="w-4 h-4" />
@@ -683,7 +683,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
               type="button"
               disabled={submitting}
               onClick={handlePublish}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0B192C] hover:bg-[#132845] rounded-xl cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 rounded-xl cursor-pointer disabled:opacity-60"
             >
               <span>{submitting ? '...' : editListing ? t.sell.saveChanges : t.sell.publish}</span>
             </button>

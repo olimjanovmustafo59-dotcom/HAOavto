@@ -561,12 +561,12 @@ export function AdminPage() {
 
   if (!adminToken) {
     return (
-      <div className="max-w-md mx-auto px-4 py-16">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
-          <div className="w-11 h-11 rounded-xl bg-[#0B192C] text-white flex items-center justify-center mb-4">
+      <div className="max-w-md mx-auto px-3.5 pt-6 pb-24">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 shadow-xs">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 text-white flex items-center justify-center mb-4">
             <ShieldCheck className="w-6 h-6" />
           </div>
-          <h1 className="font-display text-2xl font-bold text-[#0B192C]">
+          <h1 className="font-display text-2xl font-bold text-[#0F172A]">
             {configured ? t.admin.loginTitle : t.admin.setupTitle}
           </h1>
           <p className="text-sm text-slate-500 mt-1.5">{configured ? t.admin.loginDesc : t.admin.setupDesc}</p>
@@ -592,7 +592,7 @@ export function AdminPage() {
             <button
               type="submit"
               disabled={authSubmitting}
-              className="w-full py-3 text-sm font-semibold text-white bg-[#0B192C] hover:bg-[#132845] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full py-3 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
             >
               {authSubmitting ? '...' : configured ? t.admin.loginBtn : t.admin.claimBtn}
             </button>
@@ -618,11 +618,11 @@ export function AdminPage() {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-5 pb-24">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
-          <h1 className="font-display text-3xl font-bold text-[#0B192C]">{t.admin.title}</h1>
-          <p className="text-sm text-slate-500 mt-1">{t.admin.subtitle}</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">{t.admin.title}</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">{t.admin.subtitle}</p>
         </div>
         <button
           type="button"

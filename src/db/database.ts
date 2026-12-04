@@ -586,8 +586,8 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
   },
   {
     slug: 'moto',
-    name_uz: 'Mototransport',
-    name_ru: 'Мототранспорт',
+    name_uz: 'Skuter va mototsikllar',
+    name_ru: 'Скутеры и мотоциклы',
     icon: 'bike',
     sort_order: 3,
     specs: [
@@ -918,8 +918,8 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
   },
   {
     slug: 'buses',
-    name_uz: 'Avtobus va mikroavtobuslar',
-    name_ru: 'Автобусы и микроавтобусы',
+    name_uz: 'Avtobuslar',
+    name_ru: 'Автобусы',
     icon: 'bus',
     sort_order: 5,
     specs: [
@@ -1272,6 +1272,7 @@ export function initDatabase(): void {
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
       phone TEXT NOT NULL,
+      telegram TEXT NOT NULL DEFAULT '',
       password_hash TEXT,
       role TEXT NOT NULL DEFAULT 'user',
       account_type TEXT NOT NULL DEFAULT 'private',
@@ -1445,6 +1446,12 @@ function ensureSchemaUpgrades(): void {
     }
   }
 
+  // Upgrade users table with telegram handle
+  const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+  if (!userCols.some((c) => c.name === 'telegram')) {
+    db.exec("ALTER TABLE users ADD COLUMN telegram TEXT NOT NULL DEFAULT ''");
+  }
+
   // Upgrade legacy listings table columns
   const listingCols = db.prepare('PRAGMA table_info(listings)').all() as { name: string }[];
   const colNames = new Set(listingCols.map((c) => c.name));
@@ -1470,27 +1477,87 @@ function seedUsersIfEmpty(): void {
   if (userCount.cnt === 0) {
     const now = new Date().toISOString();
     const insertUser = db.prepare(
-      `INSERT INTO users (name, email, phone, password_hash, role, account_type, region, verified, banned, created_at)
-       VALUES (?, ?, ?, NULL, 'user', ?, ?, ?, 0, ?)`
+      `INSERT INTO users (name, email, phone, telegram, password_hash, role, account_type, region, verified, banned, created_at)
+       VALUES (?, ?, ?, ?, NULL, 'user', ?, ?, ?, 0, ?)`
     );
 
     const tx = db.transaction(() => {
-      insertUser.run('Tashkent Auto Plaza', 'sales@tashkentplaza.uz', '+998 71 205 44 00', 'dealer', 'Toshkent shahri', 1, now);
-      insertUser.run('Orient EV Center', 'info@orient-ev.uz', '+998 90 945 12 00', 'dealer', 'Toshkent shahri', 1, now);
-      insertUser.run('UzTexnika Heavy Fleet', 'fleet@uztexnika.uz', '+998 71 288 30 00', 'dealer', 'Toshkent viloyati', 1, now);
-      insertUser.run('Azizbek Karimov', 'azizbek.k@example.uz', '+998 93 512 44 18', 'private', 'Toshkent shahri', 1, now);
-      insertUser.run('Samarkand Trans Logistics', 'trans@samlogistics.uz', '+998 66 233 88 99', 'dealer', 'Samarqand', 1, now);
-      insertUser.run('Fergana Moto & Drive', 'moto@ferganadrive.uz', '+998 73 244 19 10', 'dealer', "Farg'ona", 1, now);
+      insertUser.run('Tashkent Auto Plaza', 'sales@tashkentplaza.uz', '+998 71 205 44 00', 'tashkentautoplaza', 'dealer', 'Toshkent shahri', 1, now);
+      insertUser.run('Orient EV Center', 'info@orient-ev.uz', '+998 90 945 12 00', 'orientev_uz', 'dealer', 'Toshkent shahri', 1, now);
+      insertUser.run('UzTexnika Heavy Fleet', 'fleet@uztexnika.uz', '+998 71 288 30 00', 'uztexnika_fleet', 'dealer', 'Toshkent viloyati', 1, now);
+      insertUser.run('Azizbek Karimov', 'azizbek.k@example.uz', '+998 93 512 44 18', 'azizbek_karimov', 'private', 'Toshkent shahri', 1, now);
+      insertUser.run('Samarkand Trans Logistics', 'trans@samlogistics.uz', '+998 66 233 88 99', 'samtrans_uz', 'dealer', 'Samarqand', 1, now);
+      insertUser.run('Fergana Moto & Drive', 'moto@ferganadrive.uz', '+998 73 244 19 10', 'ferganamoto', 'dealer', "Farg'ona", 1, now);
     });
     tx();
   }
 }
 
 function syncMultiCategoryCatalog(): void {
+  const syncedV4 = db.prepare("SELECT value FROM app_settings WHERE key = 'catalog_v4_mobile_labels'").get() as
+    | { value: string }
+    | undefined;
+
   const synced = db.prepare("SELECT value FROM app_settings WHERE key = 'catalog_v3_multicategory'").get() as
     | { value: string }
     | undefined;
-  if (synced?.value === '1') return;
+  if (synced?.value === '1') {
+    if (syncedV4?.value !== '1') {
+      const txV4 = db.transaction(() => {
+        db.prepare("UPDATE vehicle_categories SET name_uz = 'Skuter va mototsikllar', name_ru = 'Скутеры и мотоциклы' WHERE slug = 'moto'").run();
+        db.prepare("UPDATE vehicle_categories SET name_uz = 'Avtobuslar', name_ru = 'Автобусы' WHERE slug = 'buses'").run();
+
+        const tgMap: Record<string, string> = {
+          'sales@tashkentplaza.uz': 'tashkentautoplaza',
+          'info@orient-ev.uz': 'orientev_uz',
+          'fleet@uztexnika.uz': 'uztexnika_fleet',
+          'azizbek.k@example.uz': 'azizbek_karimov',
+          'trans@samlogistics.uz': 'samtrans_uz',
+          'moto@ferganadrive.uz': 'ferganamoto',
+        };
+        const updTg = db.prepare("UPDATE users SET telegram = ? WHERE email = ? AND (telegram IS NULL OR telegram = '')");
+        for (const [email, tg] of Object.entries(tgMap)) {
+          updTg.run(tg, email);
+        }
+
+        // Enrich single-image demo passenger/ev listings so cards show authentic multi-photo galleries
+        const enrichGallery: Record<string, string[]> = {
+          '/src/assets/images/car_chevrolet_malibu_1796378015396.jpg': [
+            '/src/assets/images/car_chevrolet_malibu_1796378015396.jpg',
+            '/src/assets/images/car_chevrolet_tracker_1796378014392.jpg',
+          ],
+          '/src/assets/images/car_kia_k5_1796378016264.jpg': [
+            '/src/assets/images/car_kia_k5_1796378016264.jpg',
+            '/src/assets/images/car_hyundai_tucson_1796378016167.jpg',
+          ],
+          '/src/assets/images/car_chevrolet_tracker_1796378014392.jpg': [
+            '/src/assets/images/car_chevrolet_tracker_1796378014392.jpg',
+            '/src/assets/images/hero_uzbekistan_suv_1796378014294.jpg',
+          ],
+          '/src/assets/images/car_byd_song_plus_1796378016252.jpg': [
+            '/src/assets/images/car_byd_song_plus_1796378016252.jpg',
+            '/src/assets/images/car_hyundai_tucson_1796378016167.jpg',
+          ],
+        };
+        const singleRows = db.prepare('SELECT id, images_json FROM listings').all() as { id: number; images_json: string }[];
+        const updImgs = db.prepare('UPDATE listings SET images_json = ? WHERE id = ?');
+        for (const row of singleRows) {
+          try {
+            const imgs = JSON.parse(row.images_json || '[]');
+            if (Array.isArray(imgs) && imgs.length === 1 && enrichGallery[imgs[0]]) {
+              updImgs.run(JSON.stringify(enrichGallery[imgs[0]]), row.id);
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('catalog_v4_mobile_labels', '1')").run();
+      });
+      txV4();
+    }
+    return;
+  }
 
   const tx = db.transaction(() => {
     const findCat = db.prepare('SELECT id FROM vehicle_categories WHERE slug = ?');
@@ -1708,7 +1775,10 @@ function seedMultiCategoryListings(): void {
       },
       description_uz: "Ideal holatdagi oq marvarid Malibu 2 Premier. 9 pog'onali avtomat, Bose audio, LED optika va charm salon.",
       description_ru: 'Chevrolet Malibu 2 Premier в идеальном состоянии. 9-ступенчатый автомат, акустика Bose, кожаный салон.',
-      images: ['/src/assets/images/car_chevrolet_malibu_1796378015396.jpg'],
+      images: [
+        '/src/assets/images/car_chevrolet_malibu_1796378015396.jpg',
+        '/src/assets/images/car_chevrolet_tracker_1796378014392.jpg',
+      ],
       is_premium: 1,
       is_recommended: 1,
       views_count: 980,
@@ -1743,7 +1813,10 @@ function seedMultiCategoryListings(): void {
       },
       description_uz: 'Kia K5 GT-Line sport komplektatsiyasi: head-up displey, 360 kamera va rasmiy kafolat.',
       description_ru: 'Kia K5 в комплектации GT-Line: проекция на лобовое стекло, камеры 360° и официальная гарантия.',
-      images: ['/src/assets/images/car_kia_k5_1796378016264.jpg'],
+      images: [
+        '/src/assets/images/car_kia_k5_1796378016264.jpg',
+        '/src/assets/images/car_hyundai_tucson_1796378016167.jpg',
+      ],
       is_premium: 1,
       is_recommended: 1,
       views_count: 860,
@@ -1778,7 +1851,10 @@ function seedMultiCategoryListings(): void {
       },
       description_uz: "Panoramali tom, Apple CarPlay, iqlim nazorati va ko'rinmas zonalar datchigi bilan Tracker Premier Plus.",
       description_ru: 'Chevrolet Tracker Premier Plus с панорамной крышей, Apple CarPlay и климат-контролем.',
-      images: ['/src/assets/images/car_chevrolet_tracker_1796378014392.jpg'],
+      images: [
+        '/src/assets/images/car_chevrolet_tracker_1796378014392.jpg',
+        '/src/assets/images/hero_uzbekistan_suv_1796378014294.jpg',
+      ],
       is_premium: 0,
       is_recommended: 1,
       views_count: 745,

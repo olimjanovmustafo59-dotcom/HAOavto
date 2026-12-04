@@ -43,31 +43,31 @@ export function ComparePage() {
   }, [vehicles, specifications]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-5 pb-24">
       <button
         type="button"
-        onClick={() => navigate({ name: 'catalog' })}
-        className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-[#0B192C] mb-6 cursor-pointer"
+        onClick={() => navigate({ name: 'home' })}
+        className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-[#0F172A] mb-5 cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
-        <span>{t.detail.backToCatalog}</span>
+        <span>{t.nav.mobileHome}</span>
       </button>
 
-      <h1 className="font-display text-3xl font-bold text-[#0B192C]">{t.compare.title}</h1>
-      <p className="text-sm text-slate-500 mt-1">{t.compare.subtitle}</p>
+      <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">{t.compare.title}</h1>
+      <p className="text-xs sm:text-sm text-slate-500 mt-1">{t.compare.subtitle}</p>
 
       {loading ? (
-        <div className="mt-8 h-64 bg-slate-200/70 rounded-2xl animate-pulse" />
+        <div className="mt-8 h-64 bg-slate-100 rounded-2xl animate-pulse" />
       ) : vehicles.length === 0 ? (
-        <div className="mt-8 bg-white border border-slate-200 rounded-2xl p-12 text-center">
-          <h2 className="font-display text-xl font-bold text-[#0B192C]">{t.compare.emptyTitle}</h2>
+        <div className="mt-8 bg-slate-50 border border-slate-200/80 rounded-2xl p-10 text-center">
+          <h2 className="font-display text-xl font-bold text-[#0F172A]">{t.compare.emptyTitle}</h2>
           <p className="text-sm text-slate-500 mt-2">{t.compare.emptyDesc}</p>
           <button
             type="button"
-            onClick={() => navigate({ name: 'catalog' })}
-            className="mt-6 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
+            onClick={() => navigate({ name: 'home' })}
+            className="mt-6 px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
           >
-            {t.compare.goCatalog}
+            {t.mobile.goFeed}
           </button>
         </div>
       ) : (
