@@ -1,0 +1,6 @@
+{
+  "name": "HAOavto",
+  "description": "HAOavto — O'zbekistondagi zamonaviy avtomobil bozori. Tasdiqlangan sotuvchilar, aniq narxlar va qulay qidiruv tizimi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

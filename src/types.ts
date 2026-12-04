@@ -1,0 +1,163 @@
+export type Language = 'uz' | 'ru';
+
+export type PageRoute =
+  | { name: 'home' }
+  | { name: 'catalog'; initialFilters?: Partial<ListingFilters> }
+  | { name: 'detail'; id: number }
+  | { name: 'sell'; editListing?: Listing }
+  | { name: 'account'; tab?: 'profile' | 'listings' | 'favorites' | 'messages' | 'notifications' }
+  | { name: 'compare' }
+  | { name: 'admin' };
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  phone: string;
+  role: 'user' | 'admin';
+  account_type: 'private' | 'dealer';
+  region: string;
+  verified: number;
+  banned?: number;
+  created_at: string;
+}
+
+export interface VehicleCategory {
+  id: number;
+  slug: string;
+  name_uz: string;
+  name_ru: string;
+  icon: string;
+  sort_order: number;
+  is_active: number;
+  listing_count: number;
+}
+
+export interface SpecOption {
+  value: string;
+  label_uz: string;
+  label_ru: string;
+}
+
+export interface CategorySpec {
+  id: number;
+  category_id: number;
+  field_key: string;
+  label_uz: string;
+  label_ru: string;
+  field_type: 'number' | 'text' | 'select';
+  unit_uz: string;
+  unit_ru: string;
+  options: SpecOption[];
+  is_required: number;
+  is_filterable: number;
+  sort_order: number;
+}
+
+export interface BrandModel {
+  id: number;
+  brand_id: number;
+  name: string;
+  body_type: string;
+}
+
+export interface Brand {
+  id: number;
+  category_id: number;
+  category_slug: string;
+  name: string;
+  country: string;
+  popular: number;
+  listing_count: number;
+  models: BrandModel[];
+}
+
+export interface Listing {
+  id: number;
+  seller_id: number;
+  category_id: number;
+  category_slug: string;
+  category_name_uz?: string;
+  category_name_ru?: string;
+  brand_id?: number | null;
+  model_id?: number | null;
+  title: string;
+  brand: string;
+  model: string;
+  year: number;
+  price_uzs: number;
+  mileage_km: number;
+  region: string;
+  fuel_type: string;
+  transmission: string;
+  body_type: string;
+  color: string;
+  engine_volume: string;
+  horsepower: number;
+  drivetrain: string;
+  condition: 'new' | 'excellent' | 'good' | 'fair';
+  owners_count: number;
+  vin: string;
+  specs: Record<string, string | number>;
+  description_uz: string;
+  description_ru: string;
+  images: string[];
+  status: 'pending' | 'approved' | 'rejected' | 'sold';
+  is_premium: number;
+  is_recommended: number;
+  views_count: number;
+  created_at: string;
+  updated_at: string;
+  seller_name?: string;
+  seller_phone?: string;
+  seller_email?: string;
+  seller_type?: 'private' | 'dealer';
+  seller_verified?: number;
+  seller_region?: string;
+  seller_joined_at?: string;
+}
+
+export interface ListingFilters {
+  category: string;
+  q: string;
+  brand: string;
+  model: string;
+  minPrice: string;
+  maxPrice: string;
+  minYear: string;
+  maxYear: string;
+  maxMileage: string;
+  region: string;
+  fuelType: string;
+  transmission: string;
+  bodyType: string;
+  color: string;
+  specs: Record<string, string>;
+  sort: 'featured' | 'newest' | 'price_asc' | 'price_desc' | 'year_desc' | 'mileage_asc';
+}
+
+export interface MessageItem {
+  id: number;
+  listing_id: number;
+  sender_id: number;
+  receiver_id: number;
+  body: string;
+  is_read: number;
+  created_at: string;
+  listing_title: string;
+  listing_price?: number;
+  sender_name: string;
+  receiver_name: string;
+}
+
+export interface NotificationItem {
+  id: number;
+  user_id: number;
+  type: string;
+  title_uz: string;
+  title_ru: string;
+  body_uz: string;
+  body_ru: string;
+  is_read: number;
+  created_at: string;
+}
