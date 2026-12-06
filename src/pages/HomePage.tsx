@@ -444,17 +444,31 @@ export function HomePage() {
             ))}
           </div>
         ) : listings.length === 0 ? (
-          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-8 text-center space-y-3">
-            <h3 className="font-display text-lg font-bold text-[#0F172A]">{t.catalog.emptyTitle}</h3>
-            <p className="text-sm text-slate-500 max-w-md mx-auto">{t.catalog.emptyDesc}</p>
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
-            >
-              {t.catalog.resetFilters}
-            </button>
-          </div>
+          activeFilterCount > 0 || filters.q.trim() !== '' || (filters.conditionFilter || 'all') !== 'all' ? (
+            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-8 text-center space-y-3">
+              <h3 className="font-display text-lg font-bold text-[#0F172A]">{t.catalog.emptyTitle}</h3>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">{t.catalog.emptyDesc}</p>
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
+              >
+                {t.catalog.resetFilters}
+              </button>
+            </div>
+          ) : (
+            <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-8 text-center space-y-3">
+              <h3 className="font-display text-lg font-bold text-[#0F172A]">{t.catalog.emptyMarketplaceTitle}</h3>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">{t.catalog.emptyMarketplaceDesc}</p>
+              <button
+                type="button"
+                onClick={() => navigate({ name: 'sell' })}
+                className="px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
+              >
+                {t.catalog.emptyMarketplaceCta}
+              </button>
+            </div>
+          )
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
             {listings.map((listing) => (

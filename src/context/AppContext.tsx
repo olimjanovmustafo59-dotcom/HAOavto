@@ -157,6 +157,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshCatalogMeta();
   }, [refreshCatalogMeta, lang]);
 
+  useEffect(() => {
+    let lastSync = Date.now();
+    const syncIfStale = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastSync > 8000) {
+        lastSync = now;
+        refreshCatalogMeta();
+        bumpListingsVersion();
+      }
+    };
+    window.addEventListener('focus', syncIfStale);
+    document.addEventListener('visibilitychange', syncIfStale);
+    return () => {
+      window.removeEventListener('focus', syncIfStale);
+      document.removeEventListener('visibilitychange', syncIfStale);
+    };
+  }, [refreshCatalogMeta, bumpListingsVersion]);
+
   // Revalidate saved session cleanly on startup
   useEffect(() => {
     if (!token) return;

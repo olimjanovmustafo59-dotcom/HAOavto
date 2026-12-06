@@ -10,23 +10,22 @@ function resolveUrl(input: string): string {
 }
 
 /**
- * Resilient API client:
- * 1. Tries the real Express/SQLite server endpoint first.
- * 2. If the backend is unavailable (e.g. static Vercel deployment returning 404 HTML,
- *    network failure, or non-JSON response), transparently falls back to browser storage
- *    seeded with all 6 categories, brands, models, specs, and 35 demo vehicles.
+ * Shared server API client:
+ * Always sends requests to the shared Express/SQLite server so every account,
+ * uploaded photo, and published listing is visible across all users and devices.
+ * Static read-only GET fallback is used only when hosted without any backend server (404/405 non-JSON).
  */
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   const url = resolveUrl(input);
+  const method = (init?.method || 'GET').toUpperCase();
+
   try {
     const res = await fetch(url, init);
     const contentType = res.headers.get('content-type') || '';
-    // Real Express API routes always respond with application/json
-    if (contentType.includes('application/json')) {
+    if (contentType.includes('application/json') || method !== 'GET') {
       return res;
     }
-    // Static hosts (e.g. Vercel without backend) return HTML or empty 404/405 for /api/*
-    if (res.status === 404 || res.status === 405 || res.status >= 500 || !contentType.includes('application/json')) {
+    if ((res.status === 404 || res.status === 405) && !contentType.includes('application/json')) {
       return await handleLocalFallbackApi(input, init);
     }
     return res;
@@ -34,6 +33,9 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw err;
     }
-    return await handleLocalFallbackApi(input, init);
+    if (method === 'GET') {
+      return await handleLocalFallbackApi(input, init);
+    }
+    throw err;
   }
 }

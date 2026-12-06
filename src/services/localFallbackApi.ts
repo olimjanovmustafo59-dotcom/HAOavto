@@ -1,5 +1,4 @@
 import { MULTI_CATEGORY_CATALOG, SpecOptionSeed } from '../constants/catalogData';
-import { DEMO_LISTINGS_SEED, DEMO_USERS_SEED } from '../constants/demoData';
 import {
   Brand,
   BrandModel,
@@ -12,7 +11,7 @@ import {
   VehicleInspectionData,
 } from '../types';
 
-const STORAGE_KEY = 'haoavto_fallback_store_v6';
+const STORAGE_KEY = 'haoavto_fallback_store_v8_real';
 
 interface StoredUser extends User {
   password?: string;
@@ -97,22 +96,7 @@ interface FallbackStore {
 }
 
 function createInitialStore(): FallbackStore {
-  const now = new Date().toISOString();
-  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000).toISOString();
-
-  const users: StoredUser[] = DEMO_USERS_SEED.map((u, idx) => ({
-    id: idx + 1,
-    name: u.name,
-    email: u.email,
-    phone: u.phone,
-    telegram: u.telegram,
-    role: 'user',
-    account_type: u.account_type,
-    region: u.region,
-    verified: u.verified,
-    banned: 0,
-    created_at: now,
-  }));
+  const users: StoredUser[] = [];
 
   const categories: Omit<VehicleCategory, 'listing_count'>[] = [];
   const brands: StoredBrand[] = [];
@@ -175,58 +159,15 @@ function createInitialStore(): FallbackStore {
     }
   }
 
-  let listingId = 1;
-  const listings: StoredListing[] = DEMO_LISTINGS_SEED.map((item) => {
-    const cat = categories.find((c) => c.slug === item.category_slug);
-    const b = cat ? brands.find((br) => br.category_id === cat.id && br.name === item.brand) : undefined;
-    const m = b ? models.find((mo) => mo.brand_id === b.id && mo.name === item.model) : undefined;
-    const createdAt = hoursAgo(item.hoursAgoOffset);
-    const seller = users[item.sellerIndex] ?? users[0];
-
-    return {
-      id: listingId++,
-      seller_id: seller.id,
-      category_id: cat?.id ?? 1,
-      category_slug: item.category_slug,
-      brand_id: b?.id ?? null,
-      model_id: m?.id ?? null,
-      title: item.title,
-      brand: item.brand,
-      model: item.model,
-      year: item.year,
-      price_uzs: item.price_uzs,
-      mileage_km: item.mileage_km,
-      region: item.region,
-      fuel_type: item.fuel_type,
-      transmission: item.transmission,
-      body_type: m?.body_type || item.body_type,
-      color: item.color,
-      engine_volume: item.engine_volume,
-      horsepower: item.horsepower,
-      drivetrain: item.drivetrain,
-      condition: item.condition as Listing['condition'],
-      owners_count: 1,
-      vin: item.vin,
-      specs: { ...item.specs },
-      description_uz: item.description_uz,
-      description_ru: item.description_ru,
-      images: [...item.images],
-      status: 'approved',
-      is_premium: item.is_premium,
-      is_recommended: item.is_recommended,
-      views_count: item.views_count,
-      created_at: createdAt,
-      updated_at: createdAt,
-    };
-  });
+  const listings: StoredListing[] = [];
 
   return {
-    nextUserId: users.length + 1,
+    nextUserId: 1,
     nextCategoryId: catId,
     nextBrandId: brandId,
     nextModelId: modelId,
     nextSpecId: specId,
-    nextListingId: listingId,
+    nextListingId: 1,
     nextMessageId: 1,
     nextNotifId: 1,
     adminPasscode: null,

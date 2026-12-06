@@ -396,17 +396,42 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
               ))}
             </div>
           ) : listings.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
-              <h3 className="font-display text-xl font-bold text-[#0B192C]">{t.catalog.emptyTitle}</h3>
-              <p className="text-sm text-slate-500 mt-2">{t.catalog.emptyDesc}</p>
-              <button
-                type="button"
-                onClick={resetAll}
-                className="mt-6 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
-              >
-                {t.catalog.resetFilters}
-              </button>
-            </div>
+            filters.category ||
+            filters.q.trim() ||
+            filters.brand ||
+            filters.model ||
+            filters.minPrice ||
+            filters.maxPrice ||
+            filters.minYear ||
+            filters.maxYear ||
+            filters.maxMileage ||
+            filters.region ||
+            filters.color ||
+            Object.values(filters.specs).some((v) => String(v).trim() !== '') ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                <h3 className="font-display text-xl font-bold text-[#0B192C]">{t.catalog.emptyTitle}</h3>
+                <p className="text-sm text-slate-500 mt-2">{t.catalog.emptyDesc}</p>
+                <button
+                  type="button"
+                  onClick={resetAll}
+                  className="mt-6 px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
+                >
+                  {t.catalog.resetFilters}
+                </button>
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                <h3 className="font-display text-xl font-bold text-[#0B192C]">{t.catalog.emptyMarketplaceTitle}</h3>
+                <p className="text-sm text-slate-500 mt-2">{t.catalog.emptyMarketplaceDesc}</p>
+                <button
+                  type="button"
+                  onClick={() => navigate({ name: 'sell' })}
+                  className="mt-6 px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
+                >
+                  {t.catalog.emptyMarketplaceCta}
+                </button>
+              </div>
+            )
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
               {listings.map((listing) => (

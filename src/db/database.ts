@@ -1401,10 +1401,37 @@ export function initDatabase(): void {
   `);
 
   ensureSchemaUpgrades();
-  seedUsersIfEmpty();
   syncMultiCategoryCatalog();
-  seedMultiCategoryListings();
-  seedDemoPackV5();
+  purgeDemoDataOnce();
+}
+
+function purgeDemoDataOnce(): void {
+  const purged = db.prepare("SELECT value FROM app_settings WHERE key = 'purge_demo_listings_v8'").get() as
+    | { value: string }
+    | undefined;
+  if (purged?.value === '1') return;
+
+  const tx = db.transaction(() => {
+    const demoEmails = [
+      'sales@tashkentplaza.uz',
+      'info@orient-ev.uz',
+      'fleet@uztexnika.uz',
+      'azizbek.k@example.uz',
+      'trans@samlogistics.uz',
+      'moto@ferganadrive.uz',
+      'test_1796394372083@haoavto.uz',
+      'verify_1796395028799@haoavto.uz',
+    ];
+    const placeholders = demoEmails.map(() => '?').join(',');
+    // Delete listings owned by seeded demo/placeholder accounts, then remove those accounts
+    db.prepare(
+      `DELETE FROM listings WHERE seller_id IN (SELECT id FROM users WHERE password_hash IS NULL OR email IN (${placeholders}))`
+    ).run(...demoEmails);
+    db.prepare(`DELETE FROM users WHERE password_hash IS NULL OR email IN (${placeholders})`).run(...demoEmails);
+    db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('purge_demo_listings_v8', '1')").run();
+  });
+
+  tx();
 }
 
 function ensureSchemaUpgrades(): void {
