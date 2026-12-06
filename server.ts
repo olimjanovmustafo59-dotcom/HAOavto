@@ -538,8 +538,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
     typeof name !== 'string' ||
     typeof email !== 'string' ||
     typeof phone !== 'string' ||
-    typeof password !== 'string' ||
-    typeof region !== 'string'
+    typeof password !== 'string'
   ) {
     res.status(400).json({ error: 'All required fields must be provided' });
     return;
@@ -549,7 +548,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   const cleanEmail = email.trim().toLowerCase();
   const cleanPhone = phone.trim();
   const cleanTelegram = sanitizeTelegramHandle(telegram);
-  const cleanRegion = region.trim();
+  const cleanRegion = (typeof region === 'string' ? region.trim() : '') || 'Toshkent shahri';
   const cleanAccountType = accountType === 'dealer' ? 'dealer' : 'private';
 
   if (cleanName.length < 2 || cleanName.length > 80) {
@@ -560,7 +559,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
     res.status(400).json({ error: 'Invalid email address' });
     return;
   }
-  if (cleanPhone.length < 9 || cleanPhone.length > 24) {
+  if (cleanPhone.replace(/\D/g, '').length < 7 || cleanPhone.length > 32) {
     res.status(400).json({ error: 'Invalid phone number' });
     return;
   }
@@ -674,7 +673,7 @@ app.patch('/api/auth/me', authenticateToken, (req: AuthedRequest, res: Response)
   const cleanRegion = typeof region === 'string' ? region.trim() : '';
   const cleanType = account_type === 'dealer' ? 'dealer' : 'private';
 
-  if (cleanName.length < 2 || cleanPhone.length < 9 || cleanRegion.length < 2) {
+  if (cleanName.length < 2 || cleanPhone.replace(/\D/g, '').length < 7 || cleanRegion.length < 2) {
     res.status(400).json({ error: 'Valid name, phone, and region are required' });
     return;
   }
@@ -1239,7 +1238,7 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
     return;
   }
 
-  if (contactPhone.length < 9) {
+  if (contactPhone.replace(/\D/g, '').length < 7) {
     res.status(400).json({ error: 'Please enter a valid contact phone number' });
     return;
   }
@@ -2232,6 +2231,13 @@ app.delete('/api/admin/specifications/:id', authenticateToken, requireAdmin, (re
   const id = Number(req.params.id);
   db.prepare('DELETE FROM category_specifications WHERE id = ?').run(id);
   res.json({ ok: true });
+});
+
+app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('API Error:', err);
+  if (!res.headersSent) {
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // ==================== VITE / PRODUCTION STATIC SERVER ====================

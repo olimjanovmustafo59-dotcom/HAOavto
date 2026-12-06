@@ -190,7 +190,7 @@ function loadStore(): FallbackStore {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as FallbackStore;
-      if (parsed && Array.isArray(parsed.listings) && Array.isArray(parsed.categories) && parsed.listings.length > 0) {
+      if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.listings) && Array.isArray(parsed.categories)) {
         return parsed;
       }
     }
@@ -392,7 +392,7 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
     const cleanEmail = String(body.email || '').trim().toLowerCase();
     const cleanPhone = String(body.phone || '').trim();
     const cleanTelegram = sanitizeTelegramHandle(body.telegram);
-    const cleanRegion = String(body.region || '').trim();
+    const cleanRegion = String(body.region || '').trim() || 'Toshkent shahri';
     const password = String(body.password || '');
     const cleanAccountType = body.accountType === 'dealer' ? 'dealer' : 'private';
 
@@ -402,7 +402,7 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return jsonResponse({ error: 'Invalid email address' }, 400);
     }
-    if (cleanPhone.length < 9 || cleanPhone.length > 24) {
+    if (cleanPhone.replace(/\D/g, '').length < 7 || cleanPhone.length > 32) {
       return jsonResponse({ error: 'Invalid phone number' }, 400);
     }
     if (password.length < 6 || password.length > 128) {

@@ -11,18 +11,17 @@ function resolveUrl(input: string): string {
 
 /**
  * Shared server API client:
- * Always sends requests to the shared Express/SQLite server so every account,
- * uploaded photo, and published listing is visible across all users and devices.
- * Static read-only GET fallback is used only when hosted without any backend server (404/405 non-JSON).
+ * Always uses the shared Express/SQLite server when available so accounts,
+ * uploaded photos, and published listings are shared across all users and devices.
+ * Only falls back to localFallbackApi when deployed on a static host without a backend (non-JSON 404/405).
  */
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   const url = resolveUrl(input);
-  const method = (init?.method || 'GET').toUpperCase();
 
   try {
     const res = await fetch(url, init);
     const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json') || method !== 'GET') {
+    if (contentType.includes('application/json')) {
       return res;
     }
     if ((res.status === 404 || res.status === 405) && !contentType.includes('application/json')) {
@@ -32,9 +31,6 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw err;
-    }
-    if (method === 'GET') {
-      return await handleLocalFallbackApi(input, init);
     }
     throw err;
   }

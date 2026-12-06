@@ -1,9 +1,59 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Eye, EyeOff, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
 import { UZBEKISTAN_REGIONS } from '../constants/uzbekistan';
 import { apiFetch } from '../services/apiClient';
+
+function localizeAuthError(rawError: string, status: number, lang: 'uz' | 'ru'): string {
+  const lower = rawError.toLowerCase();
+  if (status === 409 || lower.includes('already exists')) {
+    return lang === 'uz'
+      ? "Bu email manzili bilan hisob allaqachon ro'yxatdan o'tgan. Kirish tugmasini bosing."
+      : 'Аккаунт с этим email уже зарегистрирован. Нажмите «Войти».';
+  }
+  if (lower.includes('invalid email or password')) {
+    return lang === 'uz'
+      ? "Email yoki parol noto'g'ri"
+      : 'Неверный email или пароль';
+  }
+  if (lower.includes('invalid email')) {
+    return lang === 'uz'
+      ? "To'g'ri email manzilini kiriting (masalan: ism@gmail.com)"
+      : 'Введите корректный email адрес (например: name@gmail.com)';
+  }
+  if (lower.includes('invalid phone')) {
+    return lang === 'uz'
+      ? "To'g'ri telefon raqamini kiriting (kamida 9 ta belgi, masalan: +998 90 123 45 67)"
+      : 'Введите корректный номер телефона (например: +998 90 123 45 67)';
+  }
+  if (lower.includes('password must be')) {
+    return lang === 'uz'
+      ? 'Parol kamida 6 ta belgidan iborat bo‘lishi kerak'
+      : 'Пароль должен содержать минимум 6 символов';
+  }
+  if (lower.includes('name must be')) {
+    return lang === 'uz'
+      ? 'Ism kamida 2 ta belgidan iborat bo‘lishi kerak'
+      : 'Имя должно содержать минимум 2 символа';
+  }
+  if (lower.includes('suspended') || lower.includes('banned')) {
+    return lang === 'uz'
+      ? 'Ushbu hisob administrator tomonidan bloklangan'
+      : 'Этот аккаунт заблокирован администратором';
+  }
+  if (lower.includes('required fields') || lower.includes('required')) {
+    return lang === 'uz'
+      ? "Iltimos, barcha majburiy maydonlarni to'ldiring"
+      : 'Пожалуйста, заполните все обязательные поля';
+  }
+  if (status >= 500 || lower.includes('internal server error')) {
+    return lang === 'uz'
+      ? "Serverda vaqtinchalik xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring."
+      : 'Временная ошибка сервера. Попробуйте еще раз чуть позже.';
+  }
+  return rawError || (lang === 'uz' ? "Ro'yxatdan o'tishda xatolik yuz berdi" : 'Ошибка при регистрации');
+}
 
 export function AuthModal() {
   const { lang, authModalOpen, setAuthModalOpen, authModalMode, setAuthModalMode, loginSession } = useApp();
@@ -14,38 +64,103 @@ export function AuthModal() {
   const [phone, setPhone] = useState('+998 ');
   const [telegram, setTelegram] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [region, setRegion] = useState<string>(UZBEKISTAN_REGIONS[0]);
   const [accountType, setAccountType] = useState<'private' | 'dealer'>('private');
   const [error, setError] = useState('');
+  const [isDuplicateEmail, setIsDuplicateEmail] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    setError('');
+    setIsDuplicateEmail(false);
+    setLoading(false);
+  }, [authModalOpen, authModalMode]);
+
   if (!authModalOpen) return null;
+
+  const validateClient = (): string | null => {
+    const cleanEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return lang === 'uz'
+        ? "To'g'ri email manzilini kiriting (masalan: ism@gmail.com)"
+        : 'Введите корректный email адрес (например: name@gmail.com)';
+    }
+    if (password.length < 6) {
+      return lang === 'uz'
+        ? 'Parol kamida 6 ta belgidan iborat bo‘lishi kerak'
+        : 'Пароль должен содержать минимум 6 символов';
+    }
+    if (authModalMode === 'register') {
+      if (name.trim().length < 2) {
+        return lang === 'uz'
+          ? 'Ismingizni kiriting (kamida 2 ta harf)'
+          : 'Введите ваше имя (минимум 2 символа)';
+      }
+      const digits = phone.replace(/\D/g, '');
+      if (digits.length < 7 || phone.trim().length < 7) {
+        return lang === 'uz'
+          ? "To'g'ri telefon raqamini kiriting (masalan: +998 90 123 45 67)"
+          : 'Введите корректный номер телефона (например: +998 90 123 45 67)';
+      }
+    }
+    return null;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setIsDuplicateEmail(false);
+
+    const clientError = validateClient();
+    if (clientError) {
+      setError(clientError);
+      return;
+    }
+
     setLoading(true);
     try {
       const endpoint = authModalMode === 'login' ? '/api/auth/login' : '/api/auth/register';
       const payload =
         authModalMode === 'login'
-          ? { email, password }
-          : { name, email, phone, telegram, password, region, accountType };
+          ? { email: email.trim().toLowerCase(), password }
+          : {
+              name: name.trim(),
+              email: email.trim().toLowerCase(),
+              phone: phone.trim(),
+              telegram: telegram.trim(),
+              password,
+              region: region || UZBEKISTAN_REGIONS[0],
+              accountType,
+            };
 
       const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Authentication failed');
-        setLoading(false);
+
+      const rawText = await res.text();
+      let data: { token?: string; user?: any; error?: string } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+
+      if (!res.ok || !data.token || !data.user) {
+        if (res.status === 409) setIsDuplicateEmail(true);
+        setError(localizeAuthError(String(data.error || ''), res.status, lang));
         return;
       }
+
       loginSession(data.token, data.user);
     } catch {
-      setError(lang === 'uz' ? "Server bilan aloqa xatosi" : 'Ошибка соединения с сервером');
+      setError(
+        lang === 'uz'
+          ? "Server bilan aloqa o'rnatilmadi. Internetni tekshirib qayta urinib ko'ring."
+          : 'Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.'
+      );
     } finally {
       setLoading(false);
     }
@@ -67,11 +182,7 @@ export function AuthModal() {
           {authModalMode === 'login' ? t.auth.loginTitle : t.auth.registerTitle}
         </h2>
 
-        {error && (
-          <div className="mt-4 p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">{error}</div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
           {authModalMode === 'register' && (
             <>
               <div>
@@ -113,7 +224,7 @@ export function AuthModal() {
                 <select
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-blue-600"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-blue-600"
                 >
                   {UZBEKISTAN_REGIONS.map((r) => (
                     <option key={r} value={r}>
@@ -157,6 +268,8 @@ export function AuthModal() {
             <input
               type="email"
               required
+              autoCapitalize="none"
+              autoCorrect="off"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.uz"
@@ -166,16 +279,45 @@ export function AuthModal() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.auth.password}</label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-600"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••"
+                className="w-full pl-3.5 pr-10 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-600"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label="Toggle password visibility"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
+
+          {error && (
+            <div className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl space-y-1.5">
+              <p>{error}</p>
+              {isDuplicateEmail && authModalMode === 'register' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setIsDuplicateEmail(false);
+                    setAuthModalMode('login');
+                  }}
+                  className="text-xs font-bold text-blue-700 hover:underline cursor-pointer"
+                >
+                  {t.auth.submitLogin} →
+                </button>
+              )}
+            </div>
+          )}
 
           <button
             type="submit"
