@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Bell,
   Car,
   ChevronRight,
@@ -7,6 +8,7 @@ import {
   Heart,
   LogOut,
   MessageSquare,
+  RotateCcw,
   Scale,
   Shield,
   ShieldCheck,
@@ -48,6 +50,7 @@ export function AccountPage({
   const [favorites, setFavorites] = useState<Listing[]>([]);
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [accountError, setAccountError] = useState<string | null>(null);
 
   // Profile form
   const [name, setName] = useState(user?.name || '');
@@ -77,20 +80,35 @@ export function AccountPage({
 
   const loadAccountData = async () => {
     if (!token) return;
+    setAccountError(null);
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const [lRes, fRes, mRes, nRes] = await Promise.all([
-        apiFetch('/api/my/listings', { headers }).then((r) => (r.ok ? r.json() : { listings: [] })),
-        apiFetch('/api/favorites', { headers }).then((r) => (r.ok ? r.json() : { listings: [] })),
-        apiFetch('/api/messages', { headers }).then((r) => (r.ok ? r.json() : { messages: [] })),
-        apiFetch('/api/notifications', { headers }).then((r) => (r.ok ? r.json() : { notifications: [] })),
+      const responses = await Promise.all([
+        apiFetch('/api/my/listings', { headers }),
+        apiFetch('/api/favorites', { headers }),
+        apiFetch('/api/messages', { headers }),
+        apiFetch('/api/notifications', { headers }),
       ]);
+      if (responses.some((r) => !r.ok)) {
+        throw new Error(
+          lang === 'uz'
+            ? "Hisob ma'lumotlarini serverdan yuklashda xatolik yuz berdi."
+            : 'Ошибка загрузки данных аккаунта с сервера.'
+        );
+      }
+      const [lRes, fRes, mRes, nRes] = await Promise.all(responses.map((r) => r.json()));
       setMyListings(lRes.listings || []);
       setFavorites(fRes.listings || []);
       setMessages(mRes.messages || []);
       setNotifications(nRes.notifications || []);
-    } catch {
-      // ignore transient error
+    } catch (err) {
+      setAccountError(
+        err instanceof Error && err.message
+          ? err.message
+          : lang === 'uz'
+            ? "Serverga ulanib bo'lmadi."
+            : 'Не удалось подключиться к серверу.'
+      );
     }
   };
 
@@ -341,7 +359,23 @@ export function AccountPage({
       </div>
 
       {/* Tab Content */}
-      <div className="mt-5">
+      <div className="mt-5 space-y-4">
+        {accountError && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-red-800">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{accountError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={loadAccountData}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{lang === 'uz' ? 'Qayta urinish' : 'Повторить'}</span>
+            </button>
+          </div>
+        )}
         {tab === 'listings' && (
           <div>
             {myListings.length === 0 ? (

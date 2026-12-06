@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Heart, Scale } from 'lucide-react';
+import { AlertCircle, Heart, RotateCcw, Scale } from 'lucide-react';
 import { Listing } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
@@ -11,16 +11,34 @@ export function FavoritesPage() {
   const t = useTranslations(lang);
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     if (favoriteIds.length === 0) {
       setListings([]);
+      setFetchError(null);
       return;
     }
+    const controller = new AbortController();
     setLoading(true);
-    apiFetch(`/api/listings?ids=${favoriteIds.join(',')}`)
-      .then((r) => (r.ok ? r.json() : { listings: [] }))
+    setFetchError(null);
+    apiFetch(`/api/listings?ids=${favoriteIds.join(',')}`, { signal: controller.signal })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          throw new Error(
+            typeof data?.error === 'string' && data.error
+              ? data.error
+              : lang === 'uz'
+                ? "Sevimli e'lonlarni yuklashda xatolik yuz berdi."
+                : 'Ошибка загрузки избранных объявлений.'
+          );
+        }
+        return data;
+      })
       .then((data) => {
+        if (controller.signal.aborted) return;
         const fetched = (data.listings || []) as Listing[];
         // Preserve favorite order (newest saved first)
         const byId = new Map(fetched.map((item) => [item.id, item]));
@@ -29,9 +47,28 @@ export function FavoritesPage() {
           .map((id) => byId.get(id))
           .filter((item): item is Listing => Boolean(item));
         setListings(ordered);
+        setFetchError(null);
       })
-      .finally(() => setLoading(false));
-  }, [favoriteIds, listingsVersion]);
+      .catch((err) => {
+        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+          setListings([]);
+          setFetchError(
+            err instanceof Error && err.message
+              ? err.message
+              : lang === 'uz'
+                ? "Serverga ulanib bo'lmadi."
+                : 'Не удалось подключиться к серверу.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [favoriteIds, listingsVersion, retryNonce, lang]);
 
   return (
     <div className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 pb-24">
@@ -64,6 +101,21 @@ export function FavoritesPage() {
           {[1, 2, 3].map((n) => (
             <div key={n} className="h-72 bg-slate-100 rounded-2xl animate-pulse" />
           ))}
+        </div>
+      ) : fetchError ? (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3 mt-4">
+          <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-semibold text-red-900">{fetchError}</p>
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{lang === 'uz' ? 'Qayta urinish' : 'Повторить'}</span>
+          </button>
         </div>
       ) : listings.length === 0 ? (
         <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-10 text-center space-y-3 mt-4">

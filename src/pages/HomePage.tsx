@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { Brand, Listing, ListingFilters } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
@@ -38,6 +38,7 @@ export function HomePage() {
     selectedRegion,
     setSelectedRegion,
     listingsVersion,
+    refreshCatalogMeta,
     sharedBackendMissing,
   } = useApp();
   const t = useTranslations(lang);
@@ -49,6 +50,8 @@ export function HomePage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
   // Sync top bar region picker with feed filters
@@ -60,6 +63,7 @@ export function HomePage() {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
+      setFetchError(null);
       const params = new URLSearchParams();
       if (filters.category) params.set('category', filters.category);
       if (filters.q.trim()) params.set('q', filters.q.trim());
@@ -89,27 +93,49 @@ export function HomePage() {
 
       apiFetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
         .then(async (res) => {
-          if (!res.ok) return { listings: [], total: 0 };
-          return await res.json();
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const msg =
+              typeof data?.error === 'string' && data.error
+                ? data.error
+                : lang === 'uz'
+                  ? "Ma'lumotlar bazasidan e'lonlarni yuklashda xatolik yuz berdi."
+                  : 'Ошибка загрузки объявлений из базы данных.';
+            throw new Error(msg);
+          }
+          return data;
         })
         .then((data) => {
+          if (controller.signal.aborted) return;
           setListings(data.listings || []);
           setTotal(data.total || 0);
+          setFetchError(null);
         })
         .catch((err) => {
-          if (err.name !== 'AbortError') {
+          if (err?.name !== 'AbortError' && !controller.signal.aborted) {
             setListings([]);
             setTotal(0);
+            setFetchError(
+              err instanceof Error && err.message
+                ? err.message
+                : lang === 'uz'
+                  ? "Server yoki ma'lumotlar bazasiga ulanib bo'lmadi."
+                  : 'Не удалось подключиться к серверу или базе данных.'
+            );
           }
         })
-        .finally(() => setLoading(false));
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setLoading(false);
+          }
+        });
     }, 120);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters, listingsVersion]);
+  }, [filters, listingsVersion, retryNonce, lang]);
 
   const activeCategoryBrands = useMemo(() => {
     if (filters.category) {
@@ -456,21 +482,54 @@ export function HomePage() {
               <div key={n} className="h-72 bg-slate-100 rounded-2xl animate-pulse" />
             ))}
           </div>
-        ) : listings.length === 0 ? (
-          sharedBackendMissing ? (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-2">
-              <h3 className="font-display text-base font-bold text-amber-950">
-                {lang === 'uz'
-                  ? 'Umumiy e’lonlar bazasi ushbu havolaga ulanmagan'
-                  : 'Общая база объявлений не подключена к этому адресу'}
-              </h3>
-              <p className="text-xs sm:text-sm text-amber-900 max-w-md mx-auto">
-                {lang === 'uz'
-                  ? "E'lonlar barcha foydalanuvchilarga ko'rinishi uchun HAOavto ilovasini asosiy server havolasidan oching."
-                  : 'Чтобы объявления были видны всем пользователям, откройте HAOavto по основной ссылке приложения.'}
-              </p>
+        ) : sharedBackendMissing ? (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-3">
+            <h3 className="font-display text-base font-bold text-amber-950">
+              {lang === 'uz'
+                ? 'Umumiy e’lonlar bazasi ushbu havolaga ulanmagan'
+                : 'Общая база объявлений не подключена к этому адресу'}
+            </h3>
+            <p className="text-xs sm:text-sm text-amber-900 max-w-md mx-auto">
+              {lang === 'uz'
+                ? "E'lonlar barcha foydalanuvchilarga ko'rinishi uchun HAOavto ilovasini asosiy server havolasidan oching."
+                : 'Чтобы объявления были видны всем пользователям, откройте HAOavto по основной ссылке приложения.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                refreshCatalogMeta();
+                setRetryNonce((n) => n + 1);
+              }}
+              className="px-4 py-2 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-xl cursor-pointer"
+            >
+              {lang === 'uz' ? 'Qayta tekshirish' : 'Проверить снова'}
+            </button>
+          </div>
+        ) : fetchError ? (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-5 h-5" />
             </div>
-          ) : activeFilterCount > 0 || filters.q.trim() !== '' || (filters.conditionFilter || 'all') !== 'all' ? (
+            <h3 className="font-display text-base font-bold text-red-950">
+              {lang === 'uz'
+                ? "E'lonlarni yuklashda xatolik yuz berdi"
+                : 'Ошибка при загрузке объявлений'}
+            </h3>
+            <p className="text-xs sm:text-sm text-red-800 max-w-md mx-auto">{fetchError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                refreshCatalogMeta();
+                setRetryNonce((n) => n + 1);
+              }}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{lang === 'uz' ? 'Qayta urinish' : 'Повторить'}</span>
+            </button>
+          </div>
+        ) : listings.length === 0 ? (
+          activeFilterCount > 0 || filters.q.trim() !== '' || (filters.conditionFilter || 'all') !== 'all' ? (
             <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-8 text-center space-y-3">
               <h3 className="font-display text-lg font-bold text-[#0F172A]">{t.catalog.emptyTitle}</h3>
               <p className="text-sm text-slate-500 max-w-md mx-auto">{t.catalog.emptyDesc}</p>

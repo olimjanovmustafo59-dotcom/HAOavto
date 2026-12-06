@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   ChevronLeft,
@@ -11,6 +12,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  RotateCcw,
   Scale,
   Send,
   Share2,
@@ -52,6 +54,8 @@ export function CarDetailPage({ id }: { id: number }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [similar, setSimilar] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [phoneVisible, setPhoneVisible] = useState(false);
   const [messageText, setMessageText] = useState('');
@@ -61,7 +65,9 @@ export function CarDetailPage({ id }: { id: number }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
+    setFetchError(null);
     setActivePhotoIndex(0);
     setPhoneVisible(false);
     setMessageSent(false);
@@ -69,26 +75,99 @@ export function CarDetailPage({ id }: { id: number }) {
 
     apiFetch(`/api/listings/${id}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal,
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then(async (res) => {
+        if (res.status === 404) {
+          return { notFound: true as const };
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg =
+            typeof data?.error === 'string' && data.error
+              ? data.error
+              : lang === 'uz'
+                ? "E'lon ma'lumotlarini yuklashda xatolik yuz berdi."
+                : 'Ошибка при загрузке объявления.';
+          throw new Error(msg);
+        }
+        return data;
+      })
       .then((data) => {
-        if (data?.listing) {
+        if (controller.signal.aborted) return;
+        if ('notFound' in data && data.notFound) {
+          setListing(null);
+          setSimilar([]);
+          setFetchError(null);
+        } else if (data?.listing) {
           setListing(data.listing);
           setSimilar(data.similar || []);
+          setFetchError(null);
           recordViewed(data.listing.id);
           document.title = `${data.listing.title} — ${formatUzs(data.listing.price_uzs, lang)} | HAOavto`;
         } else {
           setListing(null);
+          setSimilar([]);
         }
       })
-      .finally(() => setLoading(false));
-  }, [id, token, lang, recordViewed]);
+      .catch((err) => {
+        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+          setListing(null);
+          setSimilar([]);
+          setFetchError(
+            err instanceof Error && err.message
+              ? err.message
+              : lang === 'uz'
+                ? "Server yoki ma'lumotlar bazasiga ulanib bo'lmadi."
+                : 'Не удалось подключиться к серверу или базе данных.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [id, token, lang, recordViewed, retryNonce]);
 
   if (loading) {
     return (
       <div className="max-w-5xl mx-auto px-3.5 sm:px-6 py-4 space-y-4">
         <div className="h-72 sm:h-96 bg-slate-100 rounded-2xl animate-pulse" />
         <div className="h-32 bg-slate-100 rounded-2xl animate-pulse" />
+      </div>
+    );
+  }
+
+  if (fetchError) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <h1 className="font-display text-xl font-bold text-[#0F172A]">
+          {lang === 'uz' ? "E'lonni yuklashda xatolik yuz berdi" : 'Ошибка при загрузке объявления'}
+        </h1>
+        <p className="text-sm text-red-700">{fetchError}</p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{lang === 'uz' ? 'Qayta urinish' : 'Повторить'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate({ name: 'home' })}
+            className="px-5 py-2.5 text-sm font-bold text-[#0F172A] bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
+          >
+            {t.mobile.goFeed}
+          </button>
+        </div>
       </div>
     );
   }
