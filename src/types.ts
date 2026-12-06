@@ -74,6 +74,83 @@ export interface Brand {
   models: BrandModel[];
 }
 
+export type BodyPartKey =
+  | 'front_hood'
+  | 'roof'
+  | 'front_left_fender'
+  | 'front_right_fender'
+  | 'rear_left_fender'
+  | 'rear_right_fender'
+  | 'front_left_door'
+  | 'front_right_door'
+  | 'rear_left_door'
+  | 'rear_right_door'
+  | 'front_bumper'
+  | 'rear_bumper'
+  | 'trunk_lid';
+
+export type BodyPartCondition = 'original' | 'repainted' | 'replaced' | 'putty' | 'damaged';
+export type ComponentGrade = 'excellent' | 'good' | 'needs_repair' | 'not_specified';
+export type AccidentSeverity = 'no_accidents' | 'minor' | 'major' | 'unknown';
+export type YesNoUnknown = 'yes' | 'no' | 'unknown';
+
+export interface VehicleInspectionData {
+  basic?: {
+    trim?: string;
+    city?: string;
+  };
+  engine_gearbox?: {
+    engine_condition?: ComponentGrade;
+    gearbox_condition?: ComponentGrade;
+  };
+  body_paint?: {
+    has_been_repainted?: YesNoUnknown;
+    original_paint_preserved?: YesNoUnknown;
+    has_repainted_panels?: YesNoUnknown;
+    has_replaced_panels?: YesNoUnknown;
+    has_putty?: YesNoUnknown;
+    has_rust_corrosion?: YesNoUnknown;
+    parts?: Partial<Record<BodyPartKey, BodyPartCondition>>;
+  };
+  accident_history?: {
+    accident_status?: AccidentSeverity;
+    chassis_damaged?: YesNoUnknown;
+    airbags_deployed?: YesNoUnknown;
+    major_repairs?: YesNoUnknown;
+    current_technical_issues?: YesNoUnknown;
+    issues_note?: string;
+  };
+  technical?: {
+    suspension?: ComponentGrade;
+    brakes?: ComponentGrade;
+    steering?: ComponentGrade;
+    electrical?: ComponentGrade;
+    air_conditioning?: ComponentGrade;
+    tires?: ComponentGrade;
+    battery?: ComponentGrade;
+  };
+  interior?: {
+    seats?: ComponentGrade;
+    dashboard?: ComponentGrade;
+    steering_wheel?: ComponentGrade;
+    cleanliness?: 'clean' | 'average' | 'needs_cleaning' | 'not_specified';
+    smoking?: 'non_smoking' | 'smoking' | 'unknown';
+    equipment?: string[];
+  };
+  media?: {
+    photo_slots?: Record<string, string[]>;
+    video_url?: string;
+  };
+  additional?: {
+    registered?: YesNoUnknown;
+    pledged_or_loan?: YesNoUnknown;
+    negotiable?: YesNoUnknown;
+    exchange_possible?: YesNoUnknown;
+  };
+  seller_declared_at?: string;
+  independent_verified?: boolean;
+}
+
 export interface Listing {
   id: number;
   seller_id: number;
@@ -101,6 +178,7 @@ export interface Listing {
   owners_count: number;
   vin: string;
   specs: Record<string, string | number>;
+  inspection?: VehicleInspectionData;
   description_uz: string;
   description_ru: string;
   images: string[];

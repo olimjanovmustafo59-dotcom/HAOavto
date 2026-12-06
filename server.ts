@@ -48,16 +48,16 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
-// Serve uploaded vehicle photos safely with path confinement
+// Serve uploaded vehicle photos and videos safely with path confinement
 app.get('/uploads/:filename', (req: Request, res: Response) => {
   const filename = String(req.params.filename || '');
-  if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(filename)) {
+  if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|mp4|webm)$/.test(filename)) {
     res.status(400).json({ error: 'Invalid filename' });
     return;
   }
   const resolved = path.resolve(uploadsDir, filename);
   if (!resolved.startsWith(uploadsDir + path.sep) || !fs.existsSync(resolved)) {
-    res.status(404).json({ error: 'Image not found' });
+    res.status(404).json({ error: 'File not found' });
     return;
   }
   res.sendFile(resolved);
@@ -169,7 +169,174 @@ function sanitizeImagePaths(raw: unknown): string[] {
         /^\/uploads\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(item) ||
         /^\/src\/assets\/images\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(item)
     )
-    .slice(0, 8);
+    .slice(0, 16);
+}
+
+function sanitizeVideoUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return '';
+  if (/^\/uploads\/[a-zA-Z0-9_-]+\.(mp4|webm)$/.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') return parsed.toString();
+  } catch {
+    // invalid URL
+  }
+  return '';
+}
+
+const ALLOWED_GRADES = new Set(['excellent', 'good', 'needs_repair', 'not_specified']);
+const ALLOWED_YNU = new Set(['yes', 'no', 'unknown']);
+const ALLOWED_ACCIDENT = new Set(['no_accidents', 'minor', 'major', 'unknown']);
+const ALLOWED_BODY_PARTS = new Set([
+  'front_hood',
+  'roof',
+  'front_left_fender',
+  'front_right_fender',
+  'rear_left_fender',
+  'rear_right_fender',
+  'front_left_door',
+  'front_right_door',
+  'rear_left_door',
+  'rear_right_door',
+  'front_bumper',
+  'rear_bumper',
+  'trunk_lid',
+]);
+const ALLOWED_PART_CONDITIONS = new Set(['original', 'repainted', 'replaced', 'putty', 'damaged']);
+const ALLOWED_CLEANLINESS = new Set(['clean', 'average', 'needs_cleaning', 'not_specified']);
+const ALLOWED_SMOKING = new Set(['non_smoking', 'smoking', 'unknown']);
+const ALLOWED_PHOTO_SLOTS = new Set([
+  'front',
+  'rear',
+  'left',
+  'right',
+  'interior',
+  'dashboard',
+  'engine',
+  'damage',
+]);
+const ALLOWED_EQUIPMENT = new Set([
+  'climate_control',
+  'leather_seats',
+  'heated_seats',
+  'sunroof',
+  'cruise_control',
+  'camera_360',
+  'carplay_android',
+  'keyless_start',
+  'parking_sensors',
+  'premium_audio',
+]);
+
+function pickEnum(val: unknown, allowed: Set<string>, fallback: string): string {
+  const s = typeof val === 'string' ? val.trim() : '';
+  return allowed.has(s) ? s : fallback;
+}
+
+function sanitizeInspectionData(raw: unknown, existingTimestamp?: string) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const src = raw as Record<string, unknown>;
+  const asObj = (k: string): Record<string, unknown> => {
+    const v = src[k];
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  };
+
+  const basicSrc = asObj('basic');
+  const engineSrc = asObj('engine_gearbox');
+  const bodySrc = asObj('body_paint');
+  const accSrc = asObj('accident_history');
+  const techSrc = asObj('technical');
+  const intSrc = asObj('interior');
+  const mediaSrc = asObj('media');
+  const addSrc = asObj('additional');
+
+  const rawParts =
+    bodySrc.parts && typeof bodySrc.parts === 'object' && !Array.isArray(bodySrc.parts)
+      ? (bodySrc.parts as Record<string, unknown>)
+      : {};
+  const cleanParts: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawParts)) {
+    if (ALLOWED_BODY_PARTS.has(k) && typeof v === 'string' && ALLOWED_PART_CONDITIONS.has(v)) {
+      cleanParts[k] = v;
+    }
+  }
+
+  const rawSlots =
+    mediaSrc.photo_slots && typeof mediaSrc.photo_slots === 'object' && !Array.isArray(mediaSrc.photo_slots)
+      ? (mediaSrc.photo_slots as Record<string, unknown>)
+      : {};
+  const cleanSlots: Record<string, string[]> = {};
+  for (const [slotKey, urls] of Object.entries(rawSlots)) {
+    if (ALLOWED_PHOTO_SLOTS.has(slotKey)) {
+      const cleaned = sanitizeImagePaths(urls).slice(0, 4);
+      if (cleaned.length > 0) cleanSlots[slotKey] = cleaned;
+    }
+  }
+
+  const cleanEquip = Array.isArray(intSrc.equipment)
+    ? intSrc.equipment
+        .filter((x): x is string => typeof x === 'string' && ALLOWED_EQUIPMENT.has(x))
+        .slice(0, 15)
+    : [];
+
+  return {
+    basic: {
+      trim: typeof basicSrc.trim === 'string' ? basicSrc.trim.trim().slice(0, 80) : '',
+      city: typeof basicSrc.city === 'string' ? basicSrc.city.trim().slice(0, 80) : '',
+    },
+    engine_gearbox: {
+      engine_condition: pickEnum(engineSrc.engine_condition, ALLOWED_GRADES, 'not_specified'),
+      gearbox_condition: pickEnum(engineSrc.gearbox_condition, ALLOWED_GRADES, 'not_specified'),
+    },
+    body_paint: {
+      has_been_repainted: pickEnum(bodySrc.has_been_repainted, ALLOWED_YNU, 'unknown'),
+      original_paint_preserved: pickEnum(bodySrc.original_paint_preserved, ALLOWED_YNU, 'unknown'),
+      has_repainted_panels: pickEnum(bodySrc.has_repainted_panels, ALLOWED_YNU, 'unknown'),
+      has_replaced_panels: pickEnum(bodySrc.has_replaced_panels, ALLOWED_YNU, 'unknown'),
+      has_putty: pickEnum(bodySrc.has_putty, ALLOWED_YNU, 'unknown'),
+      has_rust_corrosion: pickEnum(bodySrc.has_rust_corrosion, ALLOWED_YNU, 'unknown'),
+      parts: cleanParts,
+    },
+    accident_history: {
+      accident_status: pickEnum(accSrc.accident_status, ALLOWED_ACCIDENT, 'unknown'),
+      chassis_damaged: pickEnum(accSrc.chassis_damaged, ALLOWED_YNU, 'unknown'),
+      airbags_deployed: pickEnum(accSrc.airbags_deployed, ALLOWED_YNU, 'unknown'),
+      major_repairs: pickEnum(accSrc.major_repairs, ALLOWED_YNU, 'unknown'),
+      current_technical_issues: pickEnum(accSrc.current_technical_issues, ALLOWED_YNU, 'unknown'),
+      issues_note: typeof accSrc.issues_note === 'string' ? accSrc.issues_note.trim().slice(0, 500) : '',
+    },
+    technical: {
+      suspension: pickEnum(techSrc.suspension, ALLOWED_GRADES, 'not_specified'),
+      brakes: pickEnum(techSrc.brakes, ALLOWED_GRADES, 'not_specified'),
+      steering: pickEnum(techSrc.steering, ALLOWED_GRADES, 'not_specified'),
+      electrical: pickEnum(techSrc.electrical, ALLOWED_GRADES, 'not_specified'),
+      air_conditioning: pickEnum(techSrc.air_conditioning, ALLOWED_GRADES, 'not_specified'),
+      tires: pickEnum(techSrc.tires, ALLOWED_GRADES, 'not_specified'),
+      battery: pickEnum(techSrc.battery, ALLOWED_GRADES, 'not_specified'),
+    },
+    interior: {
+      seats: pickEnum(intSrc.seats, ALLOWED_GRADES, 'not_specified'),
+      dashboard: pickEnum(intSrc.dashboard, ALLOWED_GRADES, 'not_specified'),
+      steering_wheel: pickEnum(intSrc.steering_wheel, ALLOWED_GRADES, 'not_specified'),
+      cleanliness: pickEnum(intSrc.cleanliness, ALLOWED_CLEANLINESS, 'not_specified'),
+      smoking: pickEnum(intSrc.smoking, ALLOWED_SMOKING, 'unknown'),
+      equipment: cleanEquip,
+    },
+    media: {
+      photo_slots: cleanSlots,
+      video_url: sanitizeVideoUrl(mediaSrc.video_url),
+    },
+    additional: {
+      registered: pickEnum(addSrc.registered, ALLOWED_YNU, 'unknown'),
+      pledged_or_loan: pickEnum(addSrc.pledged_or_loan, ALLOWED_YNU, 'unknown'),
+      negotiable: pickEnum(addSrc.negotiable, ALLOWED_YNU, 'unknown'),
+      exchange_possible: pickEnum(addSrc.exchange_possible, ALLOWED_YNU, 'unknown'),
+    },
+    seller_declared_at: existingTimestamp || new Date().toISOString(),
+    independent_verified: false,
+  };
 }
 
 function detectImageExtension(buffer: Buffer): 'jpg' | 'png' | 'webp' | null {
@@ -185,11 +352,26 @@ function detectImageExtension(buffer: Buffer): 'jpg' | 'png' | 'webp' | null {
   return null;
 }
 
+function detectVideoExtension(buffer: Buffer): 'mp4' | 'webm' | null {
+  if (buffer.length < 12) return null;
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') return 'mp4';
+  if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) return 'webm';
+  return null;
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: 5 * 1024 * 1024,
     files: 8,
+  },
+});
+
+const uploadVideo = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 20 * 1024 * 1024,
+    files: 1,
   },
 });
 
@@ -278,8 +460,17 @@ function mapListingRow(row: Record<string, unknown>) {
   } catch {
     specs = {};
   }
-  const { images_json: _ij, specs_json: _sj, ...rest } = row;
-  return { ...rest, images, specs };
+  let inspection: Record<string, unknown> | undefined = undefined;
+  try {
+    const parsedInsp = JSON.parse(String(row.inspection_json || '{}'));
+    if (parsedInsp && typeof parsedInsp === 'object' && !Array.isArray(parsedInsp) && Object.keys(parsedInsp).length > 0) {
+      inspection = parsedInsp as Record<string, unknown>;
+    }
+  } catch {
+    inspection = undefined;
+  }
+  const { images_json: _ij, specs_json: _sj, inspection_json: _inj, ...rest } = row;
+  return { ...rest, images, specs, ...(inspection ? { inspection } : {}) };
 }
 
 function validateSpecsForCategory(
@@ -527,6 +718,27 @@ app.post('/api/upload', authenticateToken, upload.array('photos', 8), (req: Auth
   }
 
   res.status(201).json({ urls: savedUrls });
+});
+
+app.post('/api/upload-video', authenticateToken, uploadVideo.single('video'), (req: AuthedRequest, res: Response) => {
+  const file = req.file;
+  if (!file) {
+    res.status(400).json({ error: 'No video file uploaded' });
+    return;
+  }
+  const ext = detectVideoExtension(file.buffer);
+  if (!ext) {
+    res.status(400).json({ error: 'Only valid MP4 or WebM videos up to 20 MB are permitted' });
+    return;
+  }
+  const safeName = `haoavto_vid_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${ext}`;
+  const dest = path.resolve(uploadsDir, safeName);
+  if (!dest.startsWith(uploadsDir + path.sep)) {
+    res.status(400).json({ error: 'Invalid upload destination' });
+    return;
+  }
+  fs.writeFileSync(dest, file.buffer);
+  res.status(201).json({ url: `/uploads/${safeName}` });
 });
 
 // ==================== CATEGORIES, BRANDS, MODELS & SPECS ====================
@@ -1042,6 +1254,7 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
   const horsepower = Number(cleanSpecs.horsepower || cleanSpecs.engine_power || cleanSpecs.power_kw || 120);
   const drivetrain = String(cleanSpecs.drivetrain || cleanSpecs.axle_config || 'FWD');
 
+  const cleanInspection = sanitizeInspectionData(body.inspection);
   const title = String(body.title || `${brandRow.name} ${modelRow.name} ${year}`).trim().slice(0, 120);
   const now = new Date().toISOString();
 
@@ -1051,9 +1264,9 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
         seller_id, category_id, category_slug, brand_id, model_id,
         title, brand, model, year, price_uzs, mileage_km, region,
         fuel_type, transmission, body_type, color, engine_volume, horsepower,
-        drivetrain, condition, owners_count, vin, specs_json, description_uz, description_ru,
+        drivetrain, condition, owners_count, vin, specs_json, inspection_json, description_uz, description_ru,
         images_json, status, is_premium, is_recommended, views_count, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, 0, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, 0, ?, ?)`
     )
     .run(
       req.auth.userId,
@@ -1079,6 +1292,7 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
       ownersCount,
       vin,
       JSON.stringify(cleanSpecs),
+      JSON.stringify(cleanInspection),
       descriptionUz,
       descriptionRu,
       JSON.stringify(images),
@@ -1113,6 +1327,16 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
   const priceUzs = body.price_uzs !== undefined ? Number(body.price_uzs) : Number(existing.price_uzs);
   const mileageKm = body.mileage_km !== undefined ? Number(body.mileage_km) : Number(existing.mileage_km);
   const region = typeof body.region === 'string' && body.region.trim() ? body.region.trim() : String(existing.region);
+  const color = typeof body.color === 'string' && body.color.trim() ? body.color.trim() : String(existing.color);
+  const condition = ['new', 'excellent', 'good', 'fair'].includes(String(body.condition))
+    ? String(body.condition)
+    : String(existing.condition);
+  const ownersCount =
+    body.owners_count !== undefined
+      ? Math.min(Math.max(Number(body.owners_count) || 1, 1), 10)
+      : Number(existing.owners_count || 1);
+  const vin =
+    typeof body.vin === 'string' ? body.vin.trim().slice(0, 24) : String(existing.vin || '');
   const descriptionUz =
     typeof body.description_uz === 'string' && body.description_uz.trim()
       ? body.description_uz.trim()
@@ -1135,24 +1359,78 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
   }
 
   let nextSpecsJson = String(existing.specs_json || '{}');
+  let fuelType = String(existing.fuel_type);
+  let transmission = String(existing.transmission);
+  let bodyType = String(existing.body_type);
+  let engineVolume = String(existing.engine_volume);
+  let horsepower = Number(existing.horsepower || 120);
+  let drivetrain = String(existing.drivetrain || 'FWD');
+
   if (body.specs && typeof body.specs === 'object') {
     const specCheck = validateSpecsForCategory(Number(existing.category_id || 1), body.specs);
     if (!specCheck.ok) {
       res.status(400).json({ error: specCheck.error });
       return;
     }
-    nextSpecsJson = JSON.stringify(specCheck.specs);
+    const cleanSpecs = specCheck.specs;
+    nextSpecsJson = JSON.stringify(cleanSpecs);
+    const catSlug = String(existing.category_slug || 'passenger');
+    fuelType = String(cleanSpecs.fuel_type || cleanSpecs.fuel_or_battery || fuelType);
+    transmission = String(cleanSpecs.transmission || transmission);
+    bodyType = String(
+      cleanSpecs.body_type ||
+        cleanSpecs.equipment_type ||
+        cleanSpecs.moto_type ||
+        cleanSpecs.truck_type ||
+        cleanSpecs.bus_type ||
+        cleanSpecs.ev_type ||
+        bodyType
+    );
+    engineVolume = String(
+      cleanSpecs.engine_capacity ||
+        cleanSpecs.engine ||
+        (cleanSpecs.battery_kwh ? `${cleanSpecs.battery_kwh} kWh` : '') ||
+        (cleanSpecs.engine_power ? `${cleanSpecs.engine_power} HP` : '') ||
+        engineVolume
+    );
+    horsepower = Number(cleanSpecs.horsepower || cleanSpecs.engine_power || cleanSpecs.power_kw || horsepower);
+    drivetrain = String(cleanSpecs.drivetrain || cleanSpecs.axle_config || (catSlug ? drivetrain : 'FWD'));
   }
+
+  let nextInspectionJson = String(existing.inspection_json || '{}');
+  if (body.inspection && typeof body.inspection === 'object') {
+    nextInspectionJson = JSON.stringify(sanitizeInspectionData(body.inspection));
+  }
+
+  const nextImagesJson = Array.isArray(body.images)
+    ? JSON.stringify(sanitizeImagePaths(body.images))
+    : String(existing.images_json || '[]');
 
   const now = new Date().toISOString();
   db.prepare(
-    `UPDATE listings SET title = ?, price_uzs = ?, mileage_km = ?, region = ?, specs_json = ?, description_uz = ?, description_ru = ?, status = ?, updated_at = ? WHERE id = ?`
+    `UPDATE listings SET
+      title = ?, price_uzs = ?, mileage_km = ?, region = ?, color = ?, condition = ?, owners_count = ?, vin = ?,
+      fuel_type = ?, transmission = ?, body_type = ?, engine_volume = ?, horsepower = ?, drivetrain = ?,
+      specs_json = ?, inspection_json = ?, images_json = ?, description_uz = ?, description_ru = ?, status = ?, updated_at = ?
+     WHERE id = ?`
   ).run(
     title,
     Math.round(priceUzs),
     Math.round(mileageKm),
     region,
+    color,
+    condition,
+    ownersCount,
+    vin,
+    fuelType,
+    transmission,
+    bodyType,
+    engineVolume,
+    Math.round(horsepower),
+    drivetrain,
     nextSpecsJson,
+    nextInspectionJson,
+    nextImagesJson,
     descriptionUz,
     descriptionRu,
     status,

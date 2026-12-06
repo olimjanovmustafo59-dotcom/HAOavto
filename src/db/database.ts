@@ -75,6 +75,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'select',
         options: [
           { value: 'petrol', label_uz: 'Benzin', label_ru: 'Бензин' },
+          { value: 'gas', label_uz: 'Gaz', label_ru: 'Газ' },
           { value: 'methane', label_uz: 'Metan (CNG)', label_ru: 'Метан (CNG)' },
           { value: 'propane', label_uz: 'Propan (LPG)', label_ru: 'Пропан (LPG)' },
           { value: 'hybrid', label_uz: 'Gibrid', label_ru: 'Гибрид' },
@@ -1350,6 +1351,7 @@ export function initDatabase(): void {
       owners_count INTEGER NOT NULL DEFAULT 1,
       vin TEXT DEFAULT '',
       specs_json TEXT NOT NULL DEFAULT '{}',
+      inspection_json TEXT NOT NULL DEFAULT '{}',
       description_uz TEXT NOT NULL,
       description_ru TEXT NOT NULL,
       images_json TEXT NOT NULL,
@@ -1471,6 +1473,9 @@ function ensureSchemaUpgrades(): void {
   if (!colNames.has('specs_json')) {
     db.exec("ALTER TABLE listings ADD COLUMN specs_json TEXT NOT NULL DEFAULT '{}'");
   }
+  if (!colNames.has('inspection_json')) {
+    db.exec("ALTER TABLE listings ADD COLUMN inspection_json TEXT NOT NULL DEFAULT '{}'");
+  }
 }
 
 function seedUsersIfEmpty(): void {
@@ -1556,6 +1561,42 @@ function syncMultiCategoryCatalog(): void {
         db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('catalog_v4_mobile_labels', '1')").run();
       });
       txV4();
+    }
+
+    const syncedV6 = db.prepare("SELECT value FROM app_settings WHERE key = 'catalog_v6_fuel_gas'").get() as
+      | { value: string }
+      | undefined;
+    if (syncedV6?.value !== '1') {
+      const txV6 = db.transaction(() => {
+        const passengerCat = db.prepare("SELECT id FROM vehicle_categories WHERE slug = 'passenger'").get() as
+          | { id: number }
+          | undefined;
+        if (passengerCat) {
+          const fuelRow = db
+            .prepare("SELECT id, options_json FROM category_specifications WHERE category_id = ? AND field_key = 'fuel_type'")
+            .get(passengerCat.id) as { id: number; options_json: string } | undefined;
+          if (fuelRow) {
+            try {
+              const opts = JSON.parse(fuelRow.options_json || '[]') as SpecOptionSeed[];
+              if (Array.isArray(opts) && !opts.some((o) => o.value === 'gas')) {
+                const updatedOpts = [
+                  opts[0] || { value: 'petrol', label_uz: 'Benzin', label_ru: 'Бензин' },
+                  { value: 'gas', label_uz: 'Gaz', label_ru: 'Газ' },
+                  ...opts.slice(1),
+                ];
+                db.prepare('UPDATE category_specifications SET options_json = ? WHERE id = ?').run(
+                  JSON.stringify(updatedOpts),
+                  fuelRow.id
+                );
+              }
+            } catch {
+              // ignore malformed json
+            }
+          }
+        }
+        db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('catalog_v6_fuel_gas', '1')").run();
+      });
+      txV6();
     }
     return;
   }

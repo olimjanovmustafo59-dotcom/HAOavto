@@ -1,8 +1,18 @@
 import { MULTI_CATEGORY_CATALOG, SpecOptionSeed } from '../constants/catalogData';
 import { DEMO_LISTINGS_SEED, DEMO_USERS_SEED } from '../constants/demoData';
-import { Brand, BrandModel, CategorySpec, Listing, MessageItem, NotificationItem, User, VehicleCategory } from '../types';
+import {
+  Brand,
+  BrandModel,
+  CategorySpec,
+  Listing,
+  MessageItem,
+  NotificationItem,
+  User,
+  VehicleCategory,
+  VehicleInspectionData,
+} from '../types';
 
-const STORAGE_KEY = 'haoavto_fallback_store_v5';
+const STORAGE_KEY = 'haoavto_fallback_store_v6';
 
 interface StoredUser extends User {
   password?: string;
@@ -34,6 +44,7 @@ interface StoredListing {
   owners_count: number;
   vin: string;
   specs: Record<string, string | number>;
+  inspection?: VehicleInspectionData;
   description_uz: string;
   description_ru: string;
   images: string[];
@@ -274,6 +285,36 @@ function sanitizeTelegramHandle(raw: unknown): string {
   const cleaned = raw.trim().replace(/^@+/, '').replace(/^https?:\/\/t\.me\//i, '');
   if (!cleaned) return '';
   return /^[a-zA-Z0-9_]{3,32}$/.test(cleaned) ? cleaned : '';
+}
+
+function sanitizeVideoUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return '';
+  if (/^\/uploads\/[a-zA-Z0-9_-]+\.(mp4|webm)$/.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') return parsed.toString();
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+function sanitizeFallbackInspection(raw: unknown): VehicleInspectionData | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const src = raw as VehicleInspectionData;
+  return {
+    ...src,
+    media: src.media
+      ? {
+          photo_slots: src.media.photo_slots || {},
+          video_url: sanitizeVideoUrl(src.media.video_url),
+        }
+      : undefined,
+    seller_declared_at: src.seller_declared_at || new Date().toISOString(),
+    independent_verified: false,
+  };
 }
 
 function parseToken(headers?: HeadersInit): { role: 'user' | 'admin'; userId?: number } | null {
@@ -517,6 +558,13 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       return jsonResponse({ urls }, 201);
     }
     return jsonResponse({ error: 'No image files uploaded' }, 400);
+  }
+  if (path === '/api/upload-video' && method === 'POST') {
+    if (!auth) return jsonResponse({ error: 'Authentication required' }, 401);
+    return jsonResponse(
+      { error: 'Video file upload requires the backend server; please paste an HTTPS video link instead.' },
+      400
+    );
   }
 
   // 3. Catalog metadata
@@ -765,7 +813,8 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
     );
     const horsepower = Number(specs.horsepower || specs.engine_power || specs.power_kw || 120);
     const drivetrain = String(specs.drivetrain || specs.axle_config || 'FWD');
-    const images = Array.isArray(body.images) ? body.images.filter((x): x is string => typeof x === 'string').slice(0, 8) : [];
+    const images = Array.isArray(body.images) ? body.images.filter((x): x is string => typeof x === 'string').slice(0, 16) : [];
+    const inspection = sanitizeFallbackInspection(body.inspection);
     const now = new Date().toISOString();
 
     const newListing: StoredListing = {
@@ -795,6 +844,7 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       owners_count: Math.min(Math.max(Number(body.owners_count) || 1, 1), 10),
       vin: String(body.vin || '').trim().slice(0, 24),
       specs,
+      ...(inspection ? { inspection } : {}),
       description_uz: descriptionUz,
       description_ru: descriptionRu,
       images,
@@ -839,9 +889,24 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       if (body.price_uzs !== undefined) item.price_uzs = Math.round(Number(body.price_uzs));
       if (body.mileage_km !== undefined) item.mileage_km = Math.round(Number(body.mileage_km));
       if (typeof body.region === 'string' && body.region.trim()) item.region = body.region.trim();
+      if (typeof body.color === 'string' && body.color.trim()) item.color = body.color.trim();
+      if (['new', 'excellent', 'good', 'fair'].includes(String(body.condition))) {
+        item.condition = String(body.condition) as Listing['condition'];
+      }
+      if (body.owners_count !== undefined) item.owners_count = Math.min(Math.max(Number(body.owners_count) || 1, 1), 10);
+      if (typeof body.vin === 'string') item.vin = body.vin.trim().slice(0, 24);
       if (typeof body.title === 'string' && body.title.trim()) item.title = body.title.trim();
       if (typeof body.description_uz === 'string' && body.description_uz.trim()) item.description_uz = body.description_uz.trim();
       if (typeof body.description_ru === 'string' && body.description_ru.trim()) item.description_ru = body.description_ru.trim();
+      if (body.specs && typeof body.specs === 'object') {
+        item.specs = body.specs as Record<string, string | number>;
+      }
+      if (body.inspection && typeof body.inspection === 'object') {
+        item.inspection = sanitizeFallbackInspection(body.inspection);
+      }
+      if (Array.isArray(body.images)) {
+        item.images = body.images.filter((x): x is string => typeof x === 'string').slice(0, 16);
+      }
       if (body.status === 'sold' && isOwner) item.status = 'sold';
       else if (auth.role === 'admin' && ['pending', 'approved', 'rejected', 'sold'].includes(String(body.status))) {
         item.status = String(body.status) as Listing['status'];

@@ -60,6 +60,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'select',
         options: [
           { value: 'petrol', label_uz: 'Benzin', label_ru: 'Бензин' },
+          { value: 'gas', label_uz: 'Gaz', label_ru: 'Газ' },
           { value: 'methane', label_uz: 'Metan (CNG)', label_ru: 'Метан (CNG)' },
           { value: 'propane', label_uz: 'Propan (LPG)', label_ru: 'Пропан (LPG)' },
           { value: 'hybrid', label_uz: 'Gibrid', label_ru: 'Гибрид' },
