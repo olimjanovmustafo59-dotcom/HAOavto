@@ -31,6 +31,8 @@ interface AppContextValue {
   setAuthModalOpen: (open: boolean) => void;
   authModalMode: 'login' | 'register';
   setAuthModalMode: (mode: 'login' | 'register') => void;
+  listingsVersion: number;
+  bumpListingsVersion: () => void;
 }
 
 const STORAGE_KEYS = {
@@ -87,6 +89,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<number[]>([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [listingsVersion, setListingsVersion] = useState(0);
+
+  const bumpListingsVersion = useCallback(() => {
+    setListingsVersion((v) => v + 1);
+  }, []);
 
   const setLang = useCallback((next: Language) => {
     setLangState(next);
@@ -288,6 +295,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthModalOpen,
         authModalMode,
         setAuthModalMode,
+        listingsVersion,
+        bumpListingsVersion,
       }}
     >
       {children}

@@ -38,6 +38,7 @@ export function AccountPage({
     compareIds,
     setAuthModalOpen,
     setAuthModalMode,
+    bumpListingsVersion,
   } = useApp();
   const t = useTranslations(lang);
 
@@ -227,6 +228,7 @@ export function AccountPage({
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ status: 'sold' }),
     });
+    bumpListingsVersion();
     loadAccountData();
   };
 
@@ -235,6 +237,7 @@ export function AccountPage({
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
+    bumpListingsVersion();
     loadAccountData();
   };
 
@@ -374,7 +377,15 @@ export function AccountPage({
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600">
+                        <p
+                          className={`text-[11px] font-bold uppercase tracking-wider ${
+                            item.status === 'approved'
+                              ? 'text-emerald-600'
+                              : item.status === 'rejected'
+                                ? 'text-red-600'
+                                : 'text-violet-600'
+                          }`}
+                        >
                           {statusLabel(item.status)}
                           {item.category_name_uz ? ` · ${lang === 'uz' ? item.category_name_uz : item.category_name_ru}` : ''}
                         </p>

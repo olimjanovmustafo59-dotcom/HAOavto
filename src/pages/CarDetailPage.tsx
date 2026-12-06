@@ -180,39 +180,133 @@ export function CarDetailPage({ id }: { id: number }) {
       }
     }
   } else {
-    specsRows.push(
-      { label: t.detail.engine, value: listing.engine_volume },
-      { label: t.detail.horsepower, value: `${listing.horsepower} ${t.detail.hpUnit}` },
-      {
+    if (listing.engine_volume) {
+      specsRows.push({ label: t.detail.engine, value: listing.engine_volume });
+    }
+    if (listing.horsepower > 0) {
+      specsRows.push({ label: t.detail.horsepower, value: `${listing.horsepower} ${t.detail.hpUnit}` });
+    }
+    if (listing.fuel_type) {
+      specsRows.push({
         label: t.detail.fuel,
         value: t.labels.fuel[listing.fuel_type as keyof typeof t.labels.fuel] || listing.fuel_type,
-      },
-      {
+      });
+    }
+    if (listing.transmission) {
+      specsRows.push({
         label: t.detail.transmission,
         value: t.labels.transmission[listing.transmission as keyof typeof t.labels.transmission] || listing.transmission,
-      },
-      { label: t.detail.drivetrain, value: listing.drivetrain },
-      {
+      });
+    }
+    if (listing.drivetrain) {
+      specsRows.push({ label: t.detail.drivetrain, value: listing.drivetrain });
+    }
+    if (listing.body_type) {
+      specsRows.push({
         label: t.detail.body,
         value: t.labels.body[listing.body_type as keyof typeof t.labels.body] || listing.body_type,
-      }
-    );
+      });
+    }
   }
 
-  specsRows.push(
-    {
+  const cityName = listing.city || listing.inspection?.basic?.city || '';
+  if (listing.color) {
+    specsRows.push({
       label: t.detail.color,
       value: t.labels.color[listing.color as keyof typeof t.labels.color] || listing.color,
-    },
-    { label: t.detail.condition, value: t.labels.condition[listing.condition] },
-    { label: t.detail.owners, value: String(listing.owners_count) },
-    {
-      label: t.detail.region,
-      value: listing.inspection?.basic?.city ? `${listing.region}, ${listing.inspection.basic.city}` : listing.region,
-    }
-  );
+    });
+  }
+  if (listing.condition && listing.condition !== 'not_specified') {
+    specsRows.push({ label: t.detail.condition, value: t.labels.condition[listing.condition] });
+  }
+  if (listing.owners_count > 1) {
+    specsRows.push({ label: t.detail.owners, value: String(listing.owners_count) });
+  }
+  specsRows.push({
+    label: t.detail.region,
+    value: cityName ? `${listing.region}, ${cityName}` : listing.region,
+  });
 
   const insp = listing.inspection;
+  const hasEngineGearbox = Boolean(
+    insp?.engine_gearbox &&
+      ((insp.engine_gearbox.engine_condition && insp.engine_gearbox.engine_condition !== 'not_specified') ||
+        (insp.engine_gearbox.gearbox_condition && insp.engine_gearbox.gearbox_condition !== 'not_specified'))
+  );
+  const paintCondition = insp?.body_paint?.paint_condition;
+  const hasPaintCondition = Boolean(paintCondition && paintCondition !== 'not_specified');
+  const hasLegacyBodyBool = Boolean(
+    insp?.body_paint &&
+      [
+        insp.body_paint.has_been_repainted,
+        insp.body_paint.original_paint_preserved,
+        insp.body_paint.has_repainted_panels,
+        insp.body_paint.has_replaced_panels,
+        insp.body_paint.has_putty,
+        insp.body_paint.has_rust_corrosion,
+      ].some((v) => v && v !== 'unknown')
+  );
+  const hasBodyDiagramParts = Boolean(
+    insp?.body_paint?.parts && Object.keys(insp.body_paint.parts).length > 0
+  );
+  const hasAccidentStatus = Boolean(
+    insp?.accident_history?.accident_status && insp.accident_history.accident_status !== 'unknown'
+  );
+  const hasDetailedAccident = Boolean(
+    insp?.accident_history &&
+      ([
+        insp.accident_history.chassis_damaged,
+        insp.accident_history.airbags_deployed,
+        insp.accident_history.major_repairs,
+        insp.accident_history.current_technical_issues,
+      ].some((v) => v && v !== 'unknown') ||
+        Boolean(insp.accident_history.issues_note))
+  );
+  const hasTechnical = Boolean(
+    insp?.technical &&
+      [
+        insp.technical.suspension,
+        insp.technical.brakes,
+        insp.technical.steering,
+        insp.technical.electrical,
+        insp.technical.air_conditioning,
+        insp.technical.tires,
+        insp.technical.battery,
+      ].some((v) => v && v !== 'not_specified')
+  );
+  const hasInterior = Boolean(
+    insp?.interior &&
+      ([
+        insp.interior.seats,
+        insp.interior.dashboard,
+        insp.interior.steering_wheel,
+        insp.interior.cleanliness,
+      ].some((v) => v && v !== 'not_specified') ||
+        (insp.interior.smoking && insp.interior.smoking !== 'unknown') ||
+        (insp.interior.equipment && insp.interior.equipment.length > 0))
+  );
+  const hasAdditional = Boolean(
+    insp?.additional &&
+      [
+        insp.additional.registered,
+        insp.additional.pledged_or_loan,
+        insp.additional.negotiable,
+        insp.additional.exchange_possible,
+      ].some((v) => v && v !== 'unknown')
+  );
+  const hasVideo = Boolean(insp?.media?.video_url);
+  const hasAnyInspectionDetails =
+    hasEngineGearbox ||
+    hasPaintCondition ||
+    hasLegacyBodyBool ||
+    hasBodyDiagramParts ||
+    hasAccidentStatus ||
+    hasDetailedAccident ||
+    hasTechnical ||
+    hasInterior ||
+    hasAdditional ||
+    hasVideo;
+
   const photoSlotByUrl = new Map<string, string>();
   if (insp?.media?.photo_slots) {
     for (const [slotKey, urls] of Object.entries(insp.media.photo_slots)) {
@@ -373,7 +467,8 @@ export function CarDetailPage({ id }: { id: number }) {
               <div className="flex items-center justify-between gap-2 text-xs text-slate-500 mb-1.5">
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                  {listing.region} · {formatRelativeTime(listing.created_at, lang)}
+                  {cityName ? `${listing.region}, ${cityName}` : listing.region} ·{' '}
+                  {formatRelativeTime(listing.created_at, lang)}
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                   <Eye className="w-3.5 h-3.5" />
@@ -430,83 +525,101 @@ export function CarDetailPage({ id }: { id: number }) {
               </div>
             </section>
 
-            {/* Full Vehicle Inspection & Condition Report */}
-            {insp && (
+            {/* Optional Condition & Inspection Report (only rendered when seller provided details) */}
+            {insp && hasAnyInspectionDetails && (
               <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-5">
                 <h2 className="font-display text-base font-bold text-[#0F172A]">{t.inspection.summarySectionTitle}</h2>
 
                 {/* Engine & Gearbox */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-600">{t.inspection.engineCondition}</span>
-                    <span className={`px-2 py-0.5 rounded-md border font-bold ${gradeTone(insp.engine_gearbox?.engine_condition)}`}>
-                      {formatGrade(insp.engine_gearbox?.engine_condition)}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-600">{t.inspection.gearboxCondition}</span>
-                    <span className={`px-2 py-0.5 rounded-md border font-bold ${gradeTone(insp.engine_gearbox?.gearbox_condition)}`}>
-                      {formatGrade(insp.engine_gearbox?.gearbox_condition)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Body & Paint + Interactive Read-Only Diagram (for Passenger Cars) */}
-                {listing.category_slug === 'passenger' && insp.body_paint && (
-                  <div className="pt-4 border-t border-slate-100 space-y-4">
-                    <h3 className="font-display text-sm font-bold text-[#0F172A]">{t.inspection.bodyPaintTitle}</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      {[
-                        [t.inspection.qRepainted, insp.body_paint.has_been_repainted],
-                        [t.inspection.qOriginalPaint, insp.body_paint.original_paint_preserved],
-                        [t.inspection.qRepaintedPanels, insp.body_paint.has_repainted_panels],
-                        [t.inspection.qReplacedPanels, insp.body_paint.has_replaced_panels],
-                        [t.inspection.qPutty, insp.body_paint.has_putty],
-                        [t.inspection.qRust, insp.body_paint.has_rust_corrosion],
-                      ].map(([qLabel, qVal]) => (
-                        <div key={String(qLabel)} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                          <span className="text-slate-600">{qLabel}</span>
-                          <span className="font-bold text-[#0F172A]">{formatYnu(qVal as YesNoUnknown)}</span>
-                        </div>
-                      ))}
+                {hasEngineGearbox && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-600">{t.inspection.engineCondition}</span>
+                      <span className={`px-2 py-0.5 rounded-md border font-bold ${gradeTone(insp.engine_gearbox?.engine_condition)}`}>
+                        {formatGrade(insp.engine_gearbox?.engine_condition)}
+                      </span>
                     </div>
-                    <BodyDiagram value={insp.body_paint.parts || {}} readOnly />
+                    <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-600">{t.inspection.gearboxCondition}</span>
+                      <span className={`px-2 py-0.5 rounded-md border font-bold ${gradeTone(insp.engine_gearbox?.gearbox_condition)}`}>
+                        {formatGrade(insp.engine_gearbox?.gearbox_condition)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Body & Paint Summary (+ Read-Only Diagram only when populated) */}
+                {(hasPaintCondition || (listing.category_slug === 'passenger' && (hasLegacyBodyBool || hasBodyDiagramParts))) && (
+                  <div className="pt-4 first:pt-0 first:border-t-0 border-t border-slate-100 space-y-4">
+                    <h3 className="font-display text-sm font-bold text-[#0F172A]">{t.inspection.bodyPaintTitle}</h3>
+                    {hasPaintCondition && paintCondition && paintCondition !== 'not_specified' && (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+                        <span className="text-slate-600">{t.sell.paintConditionLabel}</span>
+                        <span className="font-bold text-[#0F172A]">
+                          {t.sell.paintOptions[paintCondition as keyof typeof t.sell.paintOptions]}
+                        </span>
+                      </div>
+                    )}
+                    {hasLegacyBodyBool && insp.body_paint && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {[
+                          [t.inspection.qRepainted, insp.body_paint.has_been_repainted],
+                          [t.inspection.qOriginalPaint, insp.body_paint.original_paint_preserved],
+                          [t.inspection.qRepaintedPanels, insp.body_paint.has_repainted_panels],
+                          [t.inspection.qReplacedPanels, insp.body_paint.has_replaced_panels],
+                          [t.inspection.qPutty, insp.body_paint.has_putty],
+                          [t.inspection.qRust, insp.body_paint.has_rust_corrosion],
+                        ].map(([qLabel, qVal]) => (
+                          <div key={String(qLabel)} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
+                            <span className="text-slate-600">{qLabel}</span>
+                            <span className="font-bold text-[#0F172A]">{formatYnu(qVal as YesNoUnknown)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {hasBodyDiagramParts && insp.body_paint?.parts && (
+                      <BodyDiagram value={insp.body_paint.parts} readOnly />
+                    )}
                   </div>
                 )}
 
                 {/* Accident History */}
-                {insp.accident_history && (
-                  <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                {(hasAccidentStatus || hasDetailedAccident) && insp.accident_history && (
+                  <div className="pt-4 first:pt-0 first:border-t-0 border-t border-slate-100 space-y-2.5">
                     <h3 className="font-display text-sm font-bold text-[#0F172A]">{t.inspection.accidentTitle}</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                        <span className="text-slate-600">{t.inspection.accidentStatus}</span>
-                        <span className="font-bold text-[#0F172A]">
-                          {insp.accident_history.accident_status
-                            ? t.inspection.accidentOptions[insp.accident_history.accident_status]
-                            : t.inspection.notSpecified}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                        <span className="text-slate-600">{t.inspection.qChassisDamaged}</span>
-                        <span className="font-bold text-[#0F172A]">{formatYnu(insp.accident_history.chassis_damaged)}</span>
-                      </div>
-                      {listing.category_slug === 'passenger' && (
+                      {hasAccidentStatus && insp.accident_history.accident_status && (
                         <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                          <span className="text-slate-600">{t.inspection.qAirbagsDeployed}</span>
-                          <span className="font-bold text-[#0F172A]">{formatYnu(insp.accident_history.airbags_deployed)}</span>
+                          <span className="text-slate-600">{t.inspection.accidentStatus}</span>
+                          <span className="font-bold text-[#0F172A]">
+                            {t.inspection.accidentOptions[insp.accident_history.accident_status]}
+                          </span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                        <span className="text-slate-600">{t.inspection.qMajorRepairs}</span>
-                        <span className="font-bold text-[#0F172A]">{formatYnu(insp.accident_history.major_repairs)}</span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 sm:col-span-2">
-                        <span className="text-slate-600">{t.inspection.qCurrentIssues}</span>
-                        <span className="font-bold text-[#0F172A]">
-                          {formatYnu(insp.accident_history.current_technical_issues)}
-                        </span>
-                      </div>
+                      {hasDetailedAccident && (
+                        <>
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
+                            <span className="text-slate-600">{t.inspection.qChassisDamaged}</span>
+                            <span className="font-bold text-[#0F172A]">{formatYnu(insp.accident_history.chassis_damaged)}</span>
+                          </div>
+                          {listing.category_slug === 'passenger' && (
+                            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
+                              <span className="text-slate-600">{t.inspection.qAirbagsDeployed}</span>
+                              <span className="font-bold text-[#0F172A]">{formatYnu(insp.accident_history.airbags_deployed)}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
+                            <span className="text-slate-600">{t.inspection.qMajorRepairs}</span>
+                            <span className="font-bold text-[#0F172A]">{formatYnu(insp.accident_history.major_repairs)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 sm:col-span-2">
+                            <span className="text-slate-600">{t.inspection.qCurrentIssues}</span>
+                            <span className="font-bold text-[#0F172A]">
+                              {formatYnu(insp.accident_history.current_technical_issues)}
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
                     {insp.accident_history.issues_note && (
                       <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3">
@@ -517,7 +630,7 @@ export function CarDetailPage({ id }: { id: number }) {
                 )}
 
                 {/* Technical Condition Grid */}
-                {insp.technical && (
+                {hasTechnical && insp.technical && (
                   <div className="pt-4 border-t border-slate-100 space-y-2.5">
                     <h3 className="font-display text-sm font-bold text-[#0F172A]">{t.inspection.technicalTitle}</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -542,7 +655,7 @@ export function CarDetailPage({ id }: { id: number }) {
                 )}
 
                 {/* Interior Condition (Passenger) */}
-                {listing.category_slug === 'passenger' && insp.interior && (
+                {listing.category_slug === 'passenger' && hasInterior && insp.interior && (
                   <div className="pt-4 border-t border-slate-100 space-y-3">
                     <h3 className="font-display text-sm font-bold text-[#0F172A]">{t.inspection.interiorTitle}</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -598,7 +711,7 @@ export function CarDetailPage({ id }: { id: number }) {
                 )}
 
                 {/* Additional / Deal & Legal Info */}
-                {insp.additional && (
+                {hasAdditional && insp.additional && (
                   <div className="pt-4 border-t border-slate-100 space-y-2.5">
                     <h3 className="font-display text-sm font-bold text-[#0F172A]">{t.inspection.additionalTitle}</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -623,7 +736,7 @@ export function CarDetailPage({ id }: { id: number }) {
                 )}
 
                 {/* Optional Video */}
-                {insp.media?.video_url && (
+                {hasVideo && insp.media?.video_url && (
                   <div className="pt-4 border-t border-slate-100 space-y-2">
                     <h3 className="font-display text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
                       <Film className="w-4 h-4 text-violet-600" />

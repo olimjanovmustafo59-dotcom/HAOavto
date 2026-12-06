@@ -64,7 +64,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'text',
         unit_uz: 'L',
         unit_ru: 'л',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 1,
       },
@@ -82,7 +82,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'electric', label_uz: 'Elektro', label_ru: 'Электро' },
           { value: 'diesel', label_uz: 'Dizel', label_ru: 'Дизель' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 2,
       },
@@ -97,7 +97,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'cvt', label_uz: 'Variator (CVT)', label_ru: 'Вариатор (CVT)' },
           { value: 'robot', label_uz: 'Robot (DCT)', label_ru: 'Робот (DCT)' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 3,
       },
@@ -115,7 +115,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'pickup', label_uz: 'Pikap', label_ru: 'Пикап' },
           { value: 'coupe', label_uz: 'Kupe', label_ru: 'Купе' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 4,
       },
@@ -404,7 +404,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'forklift', label_uz: 'Avtokaralar (Forklift)', label_ru: 'Вилочные погрузчики' },
           { value: 'other', label_uz: 'Boshqa maxsus texnika', label_ru: 'Другая спецтехника' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 1,
       },
@@ -415,7 +415,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: 'moto-soat',
         unit_ru: 'моточасов',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 2,
       },
@@ -426,7 +426,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: 'ot kuchi',
         unit_ru: 'л.с.',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 3,
       },
@@ -437,7 +437,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: 'tonna',
         unit_ru: 'тонн',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 4,
       },
@@ -606,7 +606,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'quad_bike', label_uz: 'Kvadrotsikl', label_ru: 'Квадроциклы' },
           { value: 'electric_motorcycle', label_uz: 'Elektro mototsikl', label_ru: 'Электромотоциклы' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 1,
       },
@@ -628,7 +628,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: 'km/soat',
         unit_ru: 'км/ч',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 3,
       },
@@ -642,7 +642,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'electric', label_uz: 'Elektro batareya', label_ru: 'Электробатарея' },
           { value: 'hybrid', label_uz: 'Gibrid', label_ru: 'Гибрид' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 4,
       },
@@ -767,7 +767,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'dump_truck', label_uz: 'Samosval', label_ru: 'Самосвалы' },
           { value: 'tank_truck', label_uz: 'Sisterna', label_ru: 'Автоцистерны' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 1,
       },
@@ -778,7 +778,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: 'tonna',
         unit_ru: 'тонн',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 2,
       },
@@ -795,7 +795,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: '6x6', label_uz: '6x6', label_ru: '6x6' },
           { value: '8x4', label_uz: '8x4', label_ru: '8x4' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 3,
       },
@@ -806,7 +806,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'text',
         unit_uz: '',
         unit_ru: '',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 4,
       },
@@ -935,7 +935,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'minibus', label_uz: 'Mikroavtobus', label_ru: 'Микроавтобусы' },
           { value: 'passenger_van', label_uz: "Yo'lovchi furgon", label_ru: 'Пассажирские фургоны' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 1,
       },
@@ -946,7 +946,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: "o'rin",
         unit_ru: 'мест',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 2,
       },
@@ -957,7 +957,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'text',
         unit_uz: '',
         unit_ru: '',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 0,
         sort_order: 3,
       },
@@ -972,7 +972,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'electric', label_uz: 'Elektro', label_ru: 'Электро' },
           { value: 'petrol', label_uz: 'Benzin', label_ru: 'Бензин' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 4,
       },
@@ -1096,7 +1096,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
           { value: 'electric_motorcycle', label_uz: 'Elektro mototsikl', label_ru: 'Электромотоциклы' },
           { value: 'electric_scooter', label_uz: 'Elektro skuter', label_ru: 'Электроскутеры' },
         ],
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 1,
       },
@@ -1107,7 +1107,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: 'kWh',
         unit_ru: 'кВт·ч',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 2,
       },
@@ -1118,7 +1118,7 @@ export const MULTI_CATEGORY_CATALOG: CategorySeed[] = [
         field_type: 'number',
         unit_uz: 'km',
         unit_ru: 'км',
-        is_required: 1,
+        is_required: 0,
         is_filterable: 1,
         sort_order: 3,
       },
@@ -1340,6 +1340,8 @@ export function initDatabase(): void {
       price_uzs INTEGER NOT NULL,
       mileage_km INTEGER NOT NULL,
       region TEXT NOT NULL,
+      city TEXT NOT NULL DEFAULT '',
+      contact_phone TEXT NOT NULL DEFAULT '',
       fuel_type TEXT NOT NULL,
       transmission TEXT NOT NULL,
       body_type TEXT NOT NULL,
@@ -1355,7 +1357,7 @@ export function initDatabase(): void {
       description_uz TEXT NOT NULL,
       description_ru TEXT NOT NULL,
       images_json TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
+      status TEXT NOT NULL DEFAULT 'approved',
       is_premium INTEGER NOT NULL DEFAULT 0,
       is_recommended INTEGER NOT NULL DEFAULT 0,
       views_count INTEGER NOT NULL DEFAULT 0,
@@ -1475,6 +1477,12 @@ function ensureSchemaUpgrades(): void {
   }
   if (!colNames.has('inspection_json')) {
     db.exec("ALTER TABLE listings ADD COLUMN inspection_json TEXT NOT NULL DEFAULT '{}'");
+  }
+  if (!colNames.has('city')) {
+    db.exec("ALTER TABLE listings ADD COLUMN city TEXT NOT NULL DEFAULT ''");
+  }
+  if (!colNames.has('contact_phone')) {
+    db.exec("ALTER TABLE listings ADD COLUMN contact_phone TEXT NOT NULL DEFAULT ''");
   }
 }
 
@@ -1597,6 +1605,18 @@ function syncMultiCategoryCatalog(): void {
         db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('catalog_v6_fuel_gas', '1')").run();
       });
       txV6();
+    }
+
+    const syncedV7 = db.prepare("SELECT value FROM app_settings WHERE key = 'catalog_v7_simplified_optional'").get() as
+      | { value: string }
+      | undefined;
+    if (syncedV7?.value !== '1') {
+      const txV7 = db.transaction(() => {
+        db.prepare('UPDATE category_specifications SET is_required = 0').run();
+        db.prepare("UPDATE listings SET status = 'approved' WHERE status = 'pending'").run();
+        db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('catalog_v7_simplified_optional', '1')").run();
+      });
+      txV7();
     }
     return;
   }

@@ -29,11 +29,11 @@ const DEFAULT_FILTERS: ListingFilters = {
   bodyType: '',
   color: '',
   specs: {},
-  sort: 'featured',
+  sort: 'newest',
 };
 
 export function CatalogPage({ initialFilters }: { initialFilters?: Partial<ListingFilters> }) {
-  const { lang, categories, brands, specifications, compareIds, navigate } = useApp();
+  const { lang, categories, brands, specifications, compareIds, navigate, listingsVersion } = useApp();
   const t = useTranslations(lang);
 
   const [filters, setFilters] = useState<ListingFilters>({
@@ -104,7 +104,7 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
       .finally(() => setLoading(false));
 
     return () => controller.abort();
-  }, [filters]);
+  }, [filters, listingsVersion]);
 
   const updateFilter = <K extends keyof ListingFilters>(key: K, value: ListingFilters[K]) => {
     setFilters((prev) => ({

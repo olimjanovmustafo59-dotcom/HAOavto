@@ -160,30 +160,55 @@ export const translations = {
       copied: 'Havola nusxalandi',
     },
     sell: {
-      title: "Transport sotish — E'lon joylash",
+      title: "E'lon joylash",
       editTitle: "E'lonni tahrirlash",
-      subtitle: "Toifani tanlang, mos texnik parametrlarni kiriting va O'zbekiston bo'ylab xaridorlarga yetib boring.",
+      subtitle: "Atigi 1–2 daqiqada asosiy ma'lumotlarni kiriting — e'loningiz darhol barcha foydalanuvchilarga ko'rinadi.",
       step1: '1. Toifa, marka va model',
       step2: '2. Texnik xususiyatlar',
       step3: '3. Rasmlar va narx',
       step4: "4. Ko'rib chiqish",
-      chooseCategory: 'Transport toifasini tanlang',
+      chooseCategory: 'Transport toifasi',
       next: 'Keyingi bosqich',
       prev: 'Orqaga',
-      publish: "E'lonni chop etish",
+      publish: "E'lonni joylash",
       saveChanges: "O'zgarishlarni saqlash",
-      uploadPhotos: 'Transport rasmlarini yuklang (JPG, PNG, WebP)',
-      uploadHint: "Bir nechta rasm tanlashingiz mumkin (maksimal 8 ta, har biri 5 MB gacha).",
+      uploadPhotos: 'Rasmlarni yuklang (kamida 1 ta rasm)',
+      uploadHint: 'JPG, PNG yoki WebP formatida, maksimal 8 tagacha rasm.',
       uploading: 'Yuklanmoqda...',
-      descriptionUz: "Tavsif (O'zbek tilida)",
+      descriptionUz: 'Qisqacha tavsif',
+      descriptionPlaceholder: "Transport holati, xususiyatlari va savdolashish haqida qisqacha yozing...",
       descriptionRu: 'Tavsif (Rus tilida — ixtiyoriy)',
-      listingTitle: "E'lon sarlavhasi",
-      previewNote: "E'loningiz moderatsiyadan so'ng katalogda chop etiladi. Uni Shaxsiy kabinetda kuzatishingiz mumkin.",
+      listingTitle: "E'lon sarlavhasi (avtomatik)",
+      previewNote: "E'lon joylangandan so'ng darhol barcha xaridorlarga ko'rinadi.",
       authRequiredTitle: "E'lon joylash uchun hisobga kiring",
       authRequiredDesc: "E'lonlaringizni boshqarish va xaridorlar xabarlarini qabul qilish uchun ro'yxatdan o'ting yoki kiring.",
-      successTitle: "E'loningiz muvaffaqiyatli yuborildi!",
-      successDesc: "E'lon moderatsiya tekshiruviga yuborildi va Shaxsiy kabinetingizga qo'shildi.",
+      successTitle: "E'loningiz joylandi va hoziroq faol!",
+      successDesc: "E'loningiz umumiy bazaga saqlandi va barcha foydalanuvchilar uchun bosh sahifa hamda qidiruvda ko'rinadi.",
       goToMyListings: "Mening e'lonlarimga o'tish",
+      viewPublishedListing: "E'lonni ko'rish",
+      goHomeFeed: "Bosh sahifaga o'tish",
+      optionalAccordionTitle: "Qo‘shimcha ma'lumotlar",
+      optionalAccordionHint: 'Ixtiyoriy — to‘ldirmasdan ham joylash mumkin',
+      paintConditionLabel: "Kuzov bo'yoq holati",
+      paintOptions: {
+        original: "Zavod bo'yog'i",
+        partially_repainted: "Qisman bo'yalgan",
+        fully_repainted: "To'liq bo'yalgan",
+      },
+      accidentLabel: 'YTH (avariya) tarixi',
+      accidentOptions: {
+        no_accidents: "Avariya bo'lmagan",
+        had_accident: "Avariya bo'lgan",
+        unknown: "Noma'lum",
+      },
+      workingHoursLabel: 'Ishlagan soati (moto-soat)',
+      mileageRequiredHint: 'Yurgan masofa (km)',
+      cityLabel: 'Shahar / Tuman',
+      cityPlaceholder: 'Masalan: Yunusobod tumani',
+      phoneLabel: 'Telefon raqami',
+      phonePlaceholder: '+998 90 123 45 67',
+      photosRequiredError: 'Kamida 1 ta transport rasmini yuklang',
+      mainPhotoBadge: 'Asosiy',
     },
     account: {
       title: 'Shaxsiy kabinet',
@@ -346,7 +371,8 @@ export const translations = {
         new: 'Yangi (ishlatilmagan)',
         excellent: 'A’lo',
         good: 'Yaxshi',
-        fair: 'Qoniqarli',
+        fair: "O'rtacha",
+        not_specified: "Ko'rsatilmagan",
       },
       color: {
         white: 'Oq',
@@ -446,7 +472,8 @@ export const translations = {
       accidentTitle: 'YTH (Avariya) va ta’mir tarixi',
       accidentStatus: "Yo'l-transport hodisasi (YTH) holati",
       accidentOptions: {
-        no_accidents: "YTHga uchramagan",
+        no_accidents: "Avariya bo'lmagan",
+        had_accident: "Avariya bo'lgan",
         minor: 'Yengil shikastlanish',
         major: 'Jiddiy YTH',
         unknown: "Noma'lum / Ko'rsatilmagan",
@@ -687,30 +714,55 @@ export const translations = {
       copied: 'Ссылка скопирована',
     },
     sell: {
-      title: 'Продать транспорт — Новое объявление',
+      title: 'Подать объявление',
       editTitle: 'Редактировать объявление',
-      subtitle: 'Выберите категорию, укажите точные параметры и получите отклики со всего Узбекистана.',
+      subtitle: 'Заполните основные поля за 1–2 минуты — объявление сразу станет доступно всем покупателям.',
       step1: '1. Категория, марка и модель',
       step2: '2. Характеристики',
       step3: '3. Фото и цена',
       step4: '4. Предпросмотр',
-      chooseCategory: 'Выберите категорию транспорта',
+      chooseCategory: 'Категория транспорта',
       next: 'Далее',
       prev: 'Назад',
       publish: 'Опубликовать объявление',
       saveChanges: 'Сохранить изменения',
-      uploadPhotos: 'Загрузите фотографии (JPG, PNG, WebP)',
-      uploadHint: 'Можно выбрать несколько фото (до 8 файлов, максимум 5 МБ каждое).',
+      uploadPhotos: 'Загрузите фото (минимум 1 фото)',
+      uploadHint: 'Формат JPG, PNG или WebP, до 8 фотографий.',
       uploading: 'Загрузка...',
-      descriptionUz: 'Описание (на узбекском)',
+      descriptionUz: 'Краткое описание',
+      descriptionPlaceholder: 'Кратко опишите состояние автомобиля, комплектацию и условия продажи...',
       descriptionRu: 'Описание (на русском — опционально)',
-      listingTitle: 'Заголовок объявления',
-      previewNote: 'Объявление появится в каталоге после проверки модератором. Статус доступен в Личном кабинете.',
+      listingTitle: 'Заголовок объявления (авто)',
+      previewNote: 'После публикации объявление сразу появится в общей ленте и поиске.',
       authRequiredTitle: 'Войдите для публикации объявления',
       authRequiredDesc: 'Зарегистрируйтесь или войдите в аккаунт, чтобы управлять объявлениями и получать сообщения.',
-      successTitle: 'Объявление успешно отправлено!',
-      successDesc: 'Ваше объявление передано на модерацию и добавлено в Личный кабинет.',
+      successTitle: 'Объявление опубликовано и уже активно!',
+      successDesc: 'Ваше объявление сохранено в общей базе и сразу видно всем пользователям на главной странице и в поиске.',
       goToMyListings: 'Перейти к моим объявлениям',
+      viewPublishedListing: 'Открыть объявление',
+      goHomeFeed: 'На главную ленту',
+      optionalAccordionTitle: 'Дополнительная информация',
+      optionalAccordionHint: 'Необязательно — можно опубликовать без заполнения',
+      paintConditionLabel: 'Состояние окраса кузова',
+      paintOptions: {
+        original: 'Заводская краска',
+        partially_repainted: 'Частично крашеный',
+        fully_repainted: 'Полностью перекрашен',
+      },
+      accidentLabel: 'История ДТП',
+      accidentOptions: {
+        no_accidents: 'Без ДТП',
+        had_accident: 'Были ДТП',
+        unknown: 'Неизвестно',
+      },
+      workingHoursLabel: 'Наработка (моточасов)',
+      mileageRequiredHint: 'Пробег (км)',
+      cityLabel: 'Город / Район',
+      cityPlaceholder: 'Например: Юнусабадский район',
+      phoneLabel: 'Номер телефона',
+      phonePlaceholder: '+998 90 123 45 67',
+      photosRequiredError: 'Загрузите минимум 1 фотографию транспорта',
+      mainPhotoBadge: 'Главное',
     },
     account: {
       title: 'Личный кабинет',
@@ -873,7 +925,8 @@ export const translations = {
         new: 'Новый (без пробега)',
         excellent: 'Отличное',
         good: 'Хорошее',
-        fair: 'Удовлетворительное',
+        fair: 'Среднее',
+        not_specified: 'Не указано',
       },
       color: {
         white: 'Белый',
@@ -974,6 +1027,7 @@ export const translations = {
       accidentStatus: 'Участие в ДТП',
       accidentOptions: {
         no_accidents: 'Без ДТП',
+        had_accident: 'Были ДТП',
         minor: 'Незначительное ДТП',
         major: 'Серьёзное ДТП',
         unknown: 'Неизвестно / Не указано',
@@ -1118,11 +1172,16 @@ export function getPrimaryListingSubtitle(listing: Listing, lang: Language): str
     return [bat, rng, listing.horsepower ? `${listing.horsepower} ${lang === 'uz' ? 'ot k.' : 'л.с.'}` : ''].filter(Boolean).join(' · ');
   }
   const fuelLabel =
-    translations[lang].labels.fuel[listing.fuel_type as keyof typeof translations.uz.labels.fuel] || listing.fuel_type;
+    listing.fuel_type
+      ? translations[lang].labels.fuel[listing.fuel_type as keyof typeof translations.uz.labels.fuel] || listing.fuel_type
+      : '';
   const transLabel =
-    translations[lang].labels.transmission[listing.transmission as keyof typeof translations.uz.labels.transmission] ||
-    listing.transmission;
-  return [fuelLabel, transLabel, listing.engine_volume].filter(Boolean).join(' · ');
+    listing.transmission
+      ? translations[lang].labels.transmission[listing.transmission as keyof typeof translations.uz.labels.transmission] ||
+        listing.transmission
+      : '';
+  const engLabel = listing.engine_volume && listing.engine_volume !== 'Standard' ? listing.engine_volume : '';
+  return [fuelLabel, transLabel, engLabel].filter(Boolean).join(' · ');
 }
 
 export function formatRelativeTime(isoDate: string, lang: Language): string {

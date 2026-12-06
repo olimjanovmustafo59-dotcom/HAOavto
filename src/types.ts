@@ -91,8 +91,9 @@ export type BodyPartKey =
 
 export type BodyPartCondition = 'original' | 'repainted' | 'replaced' | 'putty' | 'damaged';
 export type ComponentGrade = 'excellent' | 'good' | 'needs_repair' | 'not_specified';
-export type AccidentSeverity = 'no_accidents' | 'minor' | 'major' | 'unknown';
+export type AccidentSeverity = 'no_accidents' | 'had_accident' | 'minor' | 'major' | 'unknown';
 export type YesNoUnknown = 'yes' | 'no' | 'unknown';
+export type PaintCondition = 'original' | 'partially_repainted' | 'fully_repainted' | 'not_specified';
 
 export interface VehicleInspectionData {
   basic?: {
@@ -104,6 +105,7 @@ export interface VehicleInspectionData {
     gearbox_condition?: ComponentGrade;
   };
   body_paint?: {
+    paint_condition?: PaintCondition;
     has_been_repainted?: YesNoUnknown;
     original_paint_preserved?: YesNoUnknown;
     has_repainted_panels?: YesNoUnknown;
@@ -167,6 +169,8 @@ export interface Listing {
   price_uzs: number;
   mileage_km: number;
   region: string;
+  city?: string;
+  contact_phone?: string;
   fuel_type: string;
   transmission: string;
   body_type: string;
@@ -174,7 +178,7 @@ export interface Listing {
   engine_volume: string;
   horsepower: number;
   drivetrain: string;
-  condition: 'new' | 'excellent' | 'good' | 'fair';
+  condition: 'new' | 'excellent' | 'good' | 'fair' | 'not_specified';
   owners_count: number;
   vin: string;
   specs: Record<string, string | number>;

@@ -33,6 +33,8 @@ interface StoredListing {
   price_uzs: number;
   mileage_km: number;
   region: string;
+  city?: string;
+  contact_phone?: string;
   fuel_type: string;
   transmission: string;
   body_type: string;
@@ -421,7 +423,7 @@ function hydrateListing(store: FallbackStore, l: StoredListing, includeSellerCon
     seller_region: seller?.region || l.region,
     ...(includeSellerContact
       ? {
-          seller_phone: seller?.phone || '',
+          seller_phone: l.contact_phone || seller?.phone || '',
           seller_telegram: seller?.telegram || '',
           seller_joined_at: seller?.created_at || l.created_at,
         }
@@ -796,24 +798,33 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
     const priceUzs = Number(body.price_uzs);
     const mileageKm = Number(body.mileage_km ?? 0);
     const region = String(body.region || '').trim();
+    const city = String(body.city || '').trim();
+    const seller = store.users.find((u) => u.id === auth.userId);
+    const contactPhone = String(body.contact_phone || seller?.phone || '').trim();
     const descriptionUz = String(body.description_uz || '').trim();
     const descriptionRu = String(body.description_ru || descriptionUz).trim();
+    const images = Array.isArray(body.images) ? body.images.filter((x): x is string => typeof x === 'string').slice(0, 16) : [];
     if (!Number.isInteger(year) || year < 1970 || year > 2027 || priceUzs < 1000000 || mileageKm < 0 || region.length < 2 || descriptionUz.length < 10) {
       return jsonResponse({ error: 'Please complete year, price, region, and description accurately' }, 400);
     }
+    if (contactPhone.length < 9) {
+      return jsonResponse({ error: 'Please enter a valid contact phone number' }, 400);
+    }
+    if (images.length < 1) {
+      return jsonResponse({ error: 'Please upload at least 1 vehicle photo' }, 400);
+    }
 
     const specs = (body.specs && typeof body.specs === 'object' ? body.specs : {}) as Record<string, string | number>;
-    const fuelType = String(specs.fuel_type || specs.fuel_or_battery || (cat.slug === 'electric' ? 'electric' : 'petrol'));
-    const transmission = String(specs.transmission || (cat.slug === 'electric' ? 'automatic' : 'manual'));
+    const fuelType = String(specs.fuel_type || specs.fuel_or_battery || (cat.slug === 'electric' ? 'electric' : ''));
+    const transmission = String(specs.transmission || (cat.slug === 'electric' ? 'automatic' : ''));
     const bodyType = String(
       specs.body_type || specs.equipment_type || specs.moto_type || specs.truck_type || specs.bus_type || specs.ev_type || modelRow.body_type || 'other'
     );
     const engineVolume = String(
-      specs.engine_capacity || specs.engine || (specs.battery_kwh ? `${specs.battery_kwh} kWh` : '') || 'Standard'
+      specs.engine_capacity || specs.engine || (specs.battery_kwh ? `${specs.battery_kwh} kWh` : '') || ''
     );
-    const horsepower = Number(specs.horsepower || specs.engine_power || specs.power_kw || 120);
-    const drivetrain = String(specs.drivetrain || specs.axle_config || 'FWD');
-    const images = Array.isArray(body.images) ? body.images.filter((x): x is string => typeof x === 'string').slice(0, 16) : [];
+    const horsepower = Number(specs.horsepower || specs.engine_power || specs.power_kw || 0);
+    const drivetrain = String(specs.drivetrain || specs.axle_config || '');
     const inspection = sanitizeFallbackInspection(body.inspection);
     const now = new Date().toISOString();
 
@@ -824,13 +835,15 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       category_slug: cat.slug,
       brand_id: brandRow.id,
       model_id: modelRow.id,
-      title: String(body.title || `${brandRow.name} ${modelRow.name} ${year}`).trim().slice(0, 120),
+      title: `${brandRow.name} ${modelRow.name} ${year}`.trim().slice(0, 120),
       brand: brandRow.name,
       model: modelRow.name,
       year,
       price_uzs: Math.round(priceUzs),
       mileage_km: Math.round(mileageKm),
       region,
+      city,
+      contact_phone: contactPhone,
       fuel_type: fuelType,
       transmission,
       body_type: bodyType,
@@ -838,9 +851,9 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       engine_volume: engineVolume,
       horsepower: Math.round(horsepower),
       drivetrain,
-      condition: (['new', 'excellent', 'good', 'fair'].includes(String(body.condition))
+      condition: (['new', 'excellent', 'good', 'fair', 'not_specified'].includes(String(body.condition))
         ? String(body.condition)
-        : 'excellent') as Listing['condition'],
+        : 'not_specified') as Listing['condition'],
       owners_count: Math.min(Math.max(Number(body.owners_count) || 1, 1), 10),
       vin: String(body.vin || '').trim().slice(0, 24),
       specs,
@@ -858,7 +871,7 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
 
     store.listings.unshift(newListing);
     saveStore(store);
-    return jsonResponse({ listing: hydrateListing(store, newListing) }, 201);
+    return jsonResponse({ listing: hydrateListing(store, newListing, true) }, 201);
   }
 
   const listingIdMatch = path.match(/^\/api\/listings\/(\d+)$/);
@@ -889,8 +902,10 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       if (body.price_uzs !== undefined) item.price_uzs = Math.round(Number(body.price_uzs));
       if (body.mileage_km !== undefined) item.mileage_km = Math.round(Number(body.mileage_km));
       if (typeof body.region === 'string' && body.region.trim()) item.region = body.region.trim();
+      if (typeof body.city === 'string') item.city = body.city.trim();
+      if (typeof body.contact_phone === 'string' && body.contact_phone.trim()) item.contact_phone = body.contact_phone.trim();
       if (typeof body.color === 'string' && body.color.trim()) item.color = body.color.trim();
-      if (['new', 'excellent', 'good', 'fair'].includes(String(body.condition))) {
+      if (['new', 'excellent', 'good', 'fair', 'not_specified'].includes(String(body.condition))) {
         item.condition = String(body.condition) as Listing['condition'];
       }
       if (body.owners_count !== undefined) item.owners_count = Math.min(Math.max(Number(body.owners_count) || 1, 1), 10);
@@ -900,6 +915,8 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       if (typeof body.description_ru === 'string' && body.description_ru.trim()) item.description_ru = body.description_ru.trim();
       if (body.specs && typeof body.specs === 'object') {
         item.specs = body.specs as Record<string, string | number>;
+        item.fuel_type = String(item.specs.fuel_type ?? item.specs.fuel_or_battery ?? '');
+        item.transmission = String(item.specs.transmission ?? '');
       }
       if (body.inspection && typeof body.inspection === 'object') {
         item.inspection = sanitizeFallbackInspection(body.inspection);
@@ -913,7 +930,7 @@ export async function handleLocalFallbackApi(urlString: string, init?: RequestIn
       }
       item.updated_at = new Date().toISOString();
       saveStore(store);
-      return jsonResponse({ listing: hydrateListing(store, item) });
+      return jsonResponse({ listing: hydrateListing(store, item, true) });
     }
     if (method === 'DELETE') {
       if (!auth) return jsonResponse({ error: 'Authentication required' }, 401);

@@ -137,7 +137,8 @@ export function ListingCard({ listing }: ListingCardProps) {
           <div className="flex items-center gap-1.5 min-w-0">
             {listing.seller_verified === 1 && <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
             <span className="truncate">
-              {listing.region}, {formatRelativeTime(listing.created_at, lang)}
+              {listing.city ? `${listing.region}, ${listing.city}` : listing.region},{' '}
+              {formatRelativeTime(listing.created_at, lang)}
             </span>
           </div>
 

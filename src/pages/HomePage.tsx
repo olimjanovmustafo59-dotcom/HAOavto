@@ -26,11 +26,11 @@ const DEFAULT_FEED_FILTERS: ListingFilters = {
   bodyType: '',
   color: '',
   specs: {},
-  sort: 'featured',
+  sort: 'newest',
 };
 
 export function HomePage() {
-  const { lang, navigate, categories, brands, selectedRegion, setSelectedRegion } = useApp();
+  const { lang, navigate, categories, brands, selectedRegion, setSelectedRegion, listingsVersion } = useApp();
   const t = useTranslations(lang);
 
   const [filters, setFilters] = useState<ListingFilters>({
@@ -96,7 +96,7 @@ export function HomePage() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters]);
+  }, [filters, listingsVersion]);
 
   const activeCategoryBrands = useMemo(() => {
     if (filters.category) {

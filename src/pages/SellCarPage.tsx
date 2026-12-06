@@ -1,289 +1,341 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
   Camera,
   CheckCircle2,
-  Edit3,
-  Film,
-  ImagePlus,
-  ShieldAlert,
+  ChevronDown,
+  Eye,
+  Home,
+  Loader2,
+  MapPin,
+  Phone,
   Trash2,
+  Upload,
 } from 'lucide-react';
-import {
-  AccidentSeverity,
-  BodyPartCondition,
-  BodyPartKey,
-  Brand,
-  BrandModel,
-  ComponentGrade,
-  Listing,
-  VehicleInspectionData,
-  YesNoUnknown,
-} from '../types';
+import { AccidentSeverity, Listing, PaintCondition } from '../types';
 import { useApp } from '../context/AppContext';
-import { formatKm, formatSpecValue, formatUzs, useTranslations } from '../i18n/translations';
-import {
-  CAR_COLORS,
-  CONDITIONS,
-  ENGINE_CAPACITIES,
-  INTERIOR_EQUIPMENT_OPTIONS,
-  PHOTO_SLOTS_PASSENGER,
-  UZBEKISTAN_REGIONS,
-  YEARS_LIST,
-} from '../constants/uzbekistan';
-import { VehicleImage } from '../components/VehicleImage';
-import { CategoryIcon } from '../components/CategoryIcon';
+import { formatUzs, useTranslations } from '../i18n/translations';
+import { UZBEKISTAN_REGIONS, YEARS_LIST } from '../constants/uzbekistan';
 import { BrandDropdown, ModelDropdown } from '../components/BrandModelSelector';
-import { DynamicSpecFields } from '../components/DynamicSpecFields';
-import { BodyDiagram } from '../components/BodyDiagram';
+import { CategoryIcon } from '../components/CategoryIcon';
 import { apiFetch } from '../services/apiClient';
 
-function SegmentedChoice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (val: T) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-xs font-semibold text-slate-700">{label}</label>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((opt) => {
-          const active = value === opt.value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange(opt.value)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400'
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+const SIMPLIFIED_OPTIONAL_SPEC_KEYS: Record<string, string[]> = {
+  passenger: ['fuel_type', 'transmission'],
+  special: ['equipment_type', 'operating_weight', 'lifting_capacity'],
+  moto: ['moto_type', 'fuel_or_battery'],
+  trucks: ['truck_type', 'load_capacity', 'fuel_type'],
+  buses: ['bus_type', 'seat_capacity', 'fuel_type', 'transmission'],
+  electric: ['ev_type', 'range_km'],
+};
 
 export function SellCarPage({ editListing }: { editListing?: Listing }) {
   const {
     lang,
-    user,
     token,
+    user,
     categories,
     brands,
     specifications,
-    refreshCatalogMeta,
     navigate,
     setAuthModalOpen,
     setAuthModalMode,
+    refreshCatalogMeta,
+    bumpListingsVersion,
   } = useApp();
   const t = useTranslations(lang);
 
-  const activeCategories = useMemo(() => categories.filter((c) => c.is_active === 1), [categories]);
+  const activeCategories = useMemo(
+    () => categories.filter((c) => c.is_active === 1),
+    [categories]
+  );
 
-  const [step, setStep] = useState(1);
-  const [categorySlug, setCategorySlug] = useState(editListing?.category_slug || activeCategories[0]?.slug || 'passenger');
+  const [categorySlug, setCategorySlug] = useState<string>(editListing?.category_slug || 'passenger');
   const [brand, setBrand] = useState(editListing?.brand || '');
-  const [selectedBrandObj, setSelectedBrandObj] = useState<Brand | undefined>(undefined);
+  const [brandId, setBrandId] = useState<number>(editListing?.brand_id || 0);
   const [model, setModel] = useState(editListing?.model || '');
-  const [selectedModelObj, setSelectedModelObj] = useState<BrandModel | undefined>(undefined);
-  const [year, setYear] = useState(editListing?.year || 2024);
+  const [modelId, setModelId] = useState<number>(editListing?.model_id || 0);
+  const [year, setYear] = useState<number>(editListing?.year || new Date().getFullYear());
+  const [priceUzs, setPriceUzs] = useState<string>(editListing ? String(editListing.price_uzs) : '');
+  const [mileageKm, setMileageKm] = useState<string>(editListing ? String(editListing.mileage_km) : '');
+  const [workingHours, setWorkingHours] = useState<string>(
+    editListing?.specs?.working_hours !== undefined ? String(editListing.specs.working_hours) : ''
+  );
+  const [region, setRegion] = useState<string>(editListing?.region || user?.region || UZBEKISTAN_REGIONS[0]);
+  const [city, setCity] = useState<string>(editListing?.city || editListing?.inspection?.basic?.city || '');
+  const [contactPhone, setContactPhone] = useState<string>(
+    editListing?.seller_phone || editListing?.contact_phone || user?.phone || ''
+  );
+  const [images, setImages] = useState<string[]>(editListing?.images || []);
+  const [descriptionUz, setDescriptionUz] = useState<string>(editListing?.description_uz || '');
 
-  // Basic Info extensions
-  const [trim, setTrim] = useState(editListing?.inspection?.basic?.trim || '');
-  const [city, setCity] = useState(editListing?.inspection?.basic?.city || '');
-  const [priceUzs, setPriceUzs] = useState(editListing?.price_uzs ? String(editListing.price_uzs) : '');
-  const [region, setRegion] = useState(editListing?.region || user?.region || UZBEKISTAN_REGIONS[0]);
-  const [mileageKm, setMileageKm] = useState(editListing?.mileage_km ?? 0);
-  const [color, setColor] = useState(editListing?.color || 'white');
-  const [vin, setVin] = useState(editListing?.vin || '');
-
-  // Specs
+  // Optional section (collapsed by default)
+  const [optionalOpen, setOptionalOpen] = useState(false);
   const [specsValues, setSpecsValues] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    if (editListing?.specs) {
-      for (const [k, v] of Object.entries(editListing.specs)) {
-        initial[k] = String(v ?? '');
+    if (!editListing?.specs) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(editListing.specs)) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') {
+        out[k] = String(v);
       }
     }
-    return initial;
+    return out;
   });
-
-  // Engine & Gearbox condition (no optimistic defaults!)
-  const [engineCondition, setEngineCondition] = useState<ComponentGrade>(
-    editListing?.inspection?.engine_gearbox?.engine_condition || 'not_specified'
+  const [condition, setCondition] = useState<string>(
+    editListing?.condition && editListing.condition !== 'not_specified' ? editListing.condition : ''
   );
-  const [gearboxCondition, setGearboxCondition] = useState<ComponentGrade>(
-    editListing?.inspection?.engine_gearbox?.gearbox_condition || 'not_specified'
+  const [paintCondition, setPaintCondition] = useState<PaintCondition>(
+    editListing?.inspection?.body_paint?.paint_condition || 'not_specified'
   );
-
-  // Body & Paint (no optimistic defaults!)
-  const [hasBeenRepainted, setHasBeenRepainted] = useState<YesNoUnknown>(
-    editListing?.inspection?.body_paint?.has_been_repainted || 'unknown'
-  );
-  const [originalPaintPreserved, setOriginalPaintPreserved] = useState<YesNoUnknown>(
-    editListing?.inspection?.body_paint?.original_paint_preserved || 'unknown'
-  );
-  const [hasRepaintedPanels, setHasRepaintedPanels] = useState<YesNoUnknown>(
-    editListing?.inspection?.body_paint?.has_repainted_panels || 'unknown'
-  );
-  const [hasReplacedPanels, setHasReplacedPanels] = useState<YesNoUnknown>(
-    editListing?.inspection?.body_paint?.has_replaced_panels || 'unknown'
-  );
-  const [hasPutty, setHasPutty] = useState<YesNoUnknown>(
-    editListing?.inspection?.body_paint?.has_putty || 'unknown'
-  );
-  const [hasRustCorrosion, setHasRustCorrosion] = useState<YesNoUnknown>(
-    editListing?.inspection?.body_paint?.has_rust_corrosion || 'unknown'
-  );
-  const [bodyParts, setBodyParts] = useState<Partial<Record<BodyPartKey, BodyPartCondition>>>(
-    editListing?.inspection?.body_paint?.parts || {}
-  );
-
-  // Accident History (never default to no_accidents!)
   const [accidentStatus, setAccidentStatus] = useState<AccidentSeverity>(
     editListing?.inspection?.accident_history?.accident_status || 'unknown'
   );
-  const [chassisDamaged, setChassisDamaged] = useState<YesNoUnknown>(
-    editListing?.inspection?.accident_history?.chassis_damaged || 'unknown'
-  );
-  const [airbagsDeployed, setAirbagsDeployed] = useState<YesNoUnknown>(
-    editListing?.inspection?.accident_history?.airbags_deployed || 'unknown'
-  );
-  const [majorRepairs, setMajorRepairs] = useState<YesNoUnknown>(
-    editListing?.inspection?.accident_history?.major_repairs || 'unknown'
-  );
-  const [currentTechnicalIssues, setCurrentTechnicalIssues] = useState<YesNoUnknown>(
-    editListing?.inspection?.accident_history?.current_technical_issues || 'unknown'
-  );
-  const [issuesNote, setIssuesNote] = useState(editListing?.inspection?.accident_history?.issues_note || '');
 
-  // Technical Condition
-  const [suspension, setSuspension] = useState<ComponentGrade>(
-    editListing?.inspection?.technical?.suspension || 'not_specified'
-  );
-  const [brakes, setBrakes] = useState<ComponentGrade>(
-    editListing?.inspection?.technical?.brakes || 'not_specified'
-  );
-  const [steering, setSteering] = useState<ComponentGrade>(
-    editListing?.inspection?.technical?.steering || 'not_specified'
-  );
-  const [electrical, setElectrical] = useState<ComponentGrade>(
-    editListing?.inspection?.technical?.electrical || 'not_specified'
-  );
-  const [airConditioning, setAirConditioning] = useState<ComponentGrade>(
-    editListing?.inspection?.technical?.air_conditioning || 'not_specified'
-  );
-  const [tires, setTires] = useState<ComponentGrade>(
-    editListing?.inspection?.technical?.tires || 'not_specified'
-  );
-  const [battery, setBattery] = useState<ComponentGrade>(
-    editListing?.inspection?.technical?.battery || 'not_specified'
-  );
-
-  // Interior Condition
-  const [seatsCond, setSeatsCond] = useState<ComponentGrade>(
-    editListing?.inspection?.interior?.seats || 'not_specified'
-  );
-  const [dashboardCond, setDashboardCond] = useState<ComponentGrade>(
-    editListing?.inspection?.interior?.dashboard || 'not_specified'
-  );
-  const [steeringWheelCond, setSteeringWheelCond] = useState<ComponentGrade>(
-    editListing?.inspection?.interior?.steering_wheel || 'not_specified'
-  );
-  const [cleanliness, setCleanliness] = useState<'clean' | 'average' | 'needs_cleaning' | 'not_specified'>(
-    editListing?.inspection?.interior?.cleanliness || 'not_specified'
-  );
-  const [smoking, setSmoking] = useState<'non_smoking' | 'smoking' | 'unknown'>(
-    editListing?.inspection?.interior?.smoking || 'unknown'
-  );
-  const [equipment, setEquipment] = useState<string[]>(editListing?.inspection?.interior?.equipment || []);
-
-  // Media
-  const [images, setImages] = useState<string[]>(editListing?.images || []);
-  const [photoSlots, setPhotoSlots] = useState<Record<string, string[]>>(
-    editListing?.inspection?.media?.photo_slots || {}
-  );
-  const [videoUrl, setVideoUrl] = useState(editListing?.inspection?.media?.video_url || '');
-  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
-  const [uploadingVideo, setUploadingVideo] = useState(false);
-
-  // Additional info
-  const [condition, setCondition] = useState<Listing['condition']>(editListing?.condition || 'good');
-  const [ownersCount, setOwnersCount] = useState(editListing?.owners_count || 1);
-  const [registered, setRegistered] = useState<YesNoUnknown>(
-    editListing?.inspection?.additional?.registered || 'unknown'
-  );
-  const [pledgedOrLoan, setPledgedOrLoan] = useState<YesNoUnknown>(
-    editListing?.inspection?.additional?.pledged_or_loan || 'unknown'
-  );
-  const [negotiable, setNegotiable] = useState<YesNoUnknown>(
-    editListing?.inspection?.additional?.negotiable || 'unknown'
-  );
-  const [exchangePossible, setExchangePossible] = useState<YesNoUnknown>(
-    editListing?.inspection?.additional?.exchange_possible || 'unknown'
-  );
-  const [title, setTitle] = useState(editListing?.title || '');
-  const [descriptionUz, setDescriptionUz] = useState(editListing?.description_uz || '');
-  const [descriptionRu, setDescriptionRu] = useState(editListing?.description_ru || '');
-
-  const [error, setError] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState('');
+  const [publishedId, setPublishedId] = useState<number | null>(null);
 
-  const isPassenger = categorySlug === 'passenger';
-  const totalSteps = isPassenger ? 9 : 5;
-  const stepsLabels = isPassenger ? t.inspection.stepsPassenger : t.inspection.stepsCategory;
+  // Sync user phone / region when user finishes signing in on this screen
+  useEffect(() => {
+    if (!editListing && user) {
+      if (!contactPhone && user.phone) setContactPhone(user.phone);
+      if (!region && user.region) setRegion(user.region);
+    }
+  }, [user, editListing, contactPhone, region]);
 
-  const selectedCategory = useMemo(
-    () => categories.find((c) => c.slug === categorySlug) || activeCategories[0],
-    [categories, activeCategories, categorySlug]
+  const activeCategoryObj = useMemo(
+    () => activeCategories.find((c) => c.slug === categorySlug) || activeCategories[0],
+    [activeCategories, categorySlug]
   );
 
   const activeCategorySpecs = useMemo(() => {
-    if (!selectedCategory) return [];
-    return specifications.filter((s) => s.category_id === selectedCategory.id);
-  }, [specifications, selectedCategory]);
+    if (!activeCategoryObj) return [];
+    return specifications.filter((s) => s.category_id === activeCategoryObj.id);
+  }, [specifications, activeCategoryObj]);
 
-  // Keep brand defaulted cleanly for the chosen category when creating a new listing
-  useEffect(() => {
-    if (editListing || !selectedCategory) return;
-    const catBrands = brands.filter((b) => b.category_id === selectedCategory.id);
-    if (catBrands.length > 0 && !catBrands.some((b) => b.name === brand)) {
-      setBrand(catBrands[0].name);
-      setSelectedBrandObj(catBrands[0]);
-      setModel('');
-      setSelectedModelObj(undefined);
+  const optionalSpecs = useMemo(() => {
+    const allowedKeys = SIMPLIFIED_OPTIONAL_SPEC_KEYS[categorySlug];
+    if (!allowedKeys) {
+      return activeCategorySpecs.filter((s) => s.field_key !== 'working_hours').slice(0, 3);
     }
-  }, [editListing, selectedCategory, brands, brand]);
+    return allowedKeys
+      .map((k) => activeCategorySpecs.find((s) => s.field_key === k))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  }, [categorySlug, activeCategorySpecs]);
+
+  const autoGeneratedTitle = useMemo(() => {
+    if (brand && model) return `${brand} ${model} ${year}`;
+    if (brand) return `${brand} ${year}`;
+    return `${t.sell.listingTitle} — ${year}`;
+  }, [brand, model, year, t.sell.listingTitle]);
+
+  const handleCategoryChange = (nextSlug: string) => {
+    if (editListing || nextSlug === categorySlug) return;
+    setCategorySlug(nextSlug);
+    setBrand('');
+    setBrandId(0);
+    setModel('');
+    setModelId(0);
+    setSpecsValues({});
+    setPaintCondition('not_specified');
+    setError('');
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !token) return;
+    setError('');
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      Array.from(files).slice(0, 8 - images.length).forEach((f) => formData.append('photos', f));
+      const res = await apiFetch('/api/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Upload failed');
+      } else if (Array.isArray(data.urls)) {
+        setImages((prev) => [...prev, ...data.urls].slice(0, 8));
+      }
+    } catch {
+      setError(lang === 'uz' ? 'Rasm yuklashda xatolik yuz berdi' : 'Ошибка при загрузке фото');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveImage = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSpecChange = (key: string, val: string) => {
+    setSpecsValues((prev) => ({ ...prev, [key]: val }));
+  };
+
+  const validateForm = (): string | null => {
+    if (!categorySlug) {
+      return t.selectors.selectCategory;
+    }
+    if (!brand) {
+      return t.selectors.selectBrand;
+    }
+    if (!model) {
+      return t.selectors.selectModel;
+    }
+    if (!Number.isInteger(year) || year < 1970 || year > 2027) {
+      return lang === 'uz' ? "Ishlab chiqarilgan yilni to'g'ri tanlang" : 'Укажите корректный год выпуска';
+    }
+    const numPrice = Number(priceUzs);
+    if (!Number.isFinite(numPrice) || numPrice < 1_000_000) {
+      return lang === 'uz'
+        ? "Narx kamida 1 000 000 so'm bo'lishi kerak"
+        : 'Цена должна быть не менее 1 000 000 сум';
+    }
+    if (categorySlug === 'special') {
+      const numHours = Number(workingHours);
+      if (workingHours.trim() === '' || !Number.isFinite(numHours) || numHours < 0) {
+        return lang === 'uz'
+          ? 'Ishlagan soatini (moto-soat) kiriting'
+          : 'Укажите наработку (моточасов)';
+      }
+    } else {
+      const numKm = Number(mileageKm);
+      if (mileageKm.trim() === '' || !Number.isFinite(numKm) || numKm < 0) {
+        return lang === 'uz' ? 'Yurgan masofani (km) kiriting' : 'Укажите пробег (км)';
+      }
+    }
+    if (!region || city.trim().length < 2) {
+      return lang === 'uz' ? 'Hudud va shahar/tumanni kiriting' : 'Укажите регион и город/район';
+    }
+    if (contactPhone.trim().length < 9) {
+      return lang === 'uz' ? "To'g'ri telefon raqamini kiriting" : 'Укажите корректный номер телефона';
+    }
+    if (images.length < 1) {
+      return t.sell.photosRequiredError;
+    }
+    if (descriptionUz.trim().length < 10) {
+      return lang === 'uz'
+        ? 'Tavsif kamida 10 ta belgidan iborat bo‘lishi kerak'
+        : 'Описание должно содержать минимум 10 символов';
+    }
+    return null;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) {
+      setAuthModalMode('login');
+      setAuthModalOpen(true);
+      return;
+    }
+
+    const validationError = validateForm();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setError('');
+    setSubmitting(true);
+
+    try {
+      const cleanSpecs: Record<string, string | number> = {};
+      for (const spec of activeCategorySpecs) {
+        const val = specsValues[spec.field_key];
+        if (val !== undefined && String(val).trim() !== '') {
+          cleanSpecs[spec.field_key] = spec.field_type === 'number' ? Number(val) : String(val).trim();
+        }
+      }
+      if (categorySlug === 'special' && workingHours.trim() !== '') {
+        cleanSpecs.working_hours = Number(workingHours);
+      }
+
+      const nextInspection = {
+        ...(editListing?.inspection || {}),
+        basic: {
+          ...(editListing?.inspection?.basic || {}),
+          city: city.trim(),
+        },
+        body_paint: {
+          ...(editListing?.inspection?.body_paint || {}),
+          paint_condition: paintCondition,
+        },
+        accident_history: {
+          ...(editListing?.inspection?.accident_history || {}),
+          accident_status: accidentStatus,
+        },
+      };
+
+      const payload = {
+        category_id: activeCategoryObj?.id,
+        category_slug: categorySlug,
+        brand_id: brandId || undefined,
+        model_id: modelId || undefined,
+        brand,
+        model,
+        year,
+        price_uzs: Number(priceUzs),
+        mileage_km: categorySlug === 'special' ? Number(mileageKm || 0) : Number(mileageKm),
+        region,
+        city: city.trim(),
+        contact_phone: contactPhone.trim(),
+        condition: condition || 'not_specified',
+        specs: cleanSpecs,
+        inspection: nextInspection,
+        description_uz: descriptionUz.trim(),
+        description_ru: descriptionUz.trim(),
+        images,
+      };
+
+      const endpoint = editListing ? `/api/listings/${editListing.id}` : '/api/listings';
+      const method = editListing ? 'PATCH' : 'POST';
+
+      const res = await apiFetch(endpoint, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || (lang === 'uz' ? "Saqlashda xatolik yuz berdi" : 'Ошибка при сохранении'));
+        return;
+      }
+
+      await refreshCatalogMeta();
+      bumpListingsVersion();
+      setPublishedId(data.listing?.id || editListing?.id || null);
+    } catch {
+      setError(lang === 'uz' ? "Tarmoq xatosi. Qayta urinib ko'ring." : 'Ошибка сети. Попробуйте еще раз.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (!token || !user) {
     return (
-      <div className="max-w-xl mx-auto px-3.5 pt-6 pb-24 text-center">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-10 shadow-xs">
-          <h1 className="font-display text-2xl font-bold text-[#0F172A]">{t.sell.authRequiredTitle}</h1>
-          <p className="text-sm text-slate-600 mt-2">{t.sell.authRequiredDesc}</p>
-          <div className="mt-6 flex items-center justify-center gap-3">
+      <div className="max-w-xl mx-auto px-4 py-12 pb-28">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 text-center shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 text-white flex items-center justify-center mx-auto mb-4">
+            <Camera className="w-6 h-6" />
+          </div>
+          <h1 className="font-display text-xl font-extrabold text-[#0F172A]">{t.sell.authRequiredTitle}</h1>
+          <p className="text-sm text-slate-600 mt-2 leading-relaxed">{t.sell.authRequiredDesc}</p>
+          <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
               onClick={() => {
                 setAuthModalMode('login');
                 setAuthModalOpen(true);
               }}
-              className="px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
+              className="flex-1 py-3 px-4 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl cursor-pointer"
             >
               {t.auth.submitLogin}
             </button>
@@ -293,7 +345,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
                 setAuthModalMode('register');
                 setAuthModalOpen(true);
               }}
-              className="px-5 py-2.5 text-sm font-semibold text-[#0F172A] border border-slate-200 hover:border-blue-500 rounded-xl cursor-pointer"
+              className="flex-1 py-3 px-4 text-sm font-bold text-[#0F172A] bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
             >
               {t.auth.submitRegister}
             </button>
@@ -303,1362 +355,520 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
     );
   }
 
-  if (submitted) {
+  if (publishedId !== null) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-10">
-          <CheckCircle2 className="w-12 h-12 text-blue-700 mx-auto" />
-          <h1 className="font-display text-2xl font-bold text-[#0B192C] mt-4">{t.sell.successTitle}</h1>
-          <p className="text-sm text-slate-600 mt-2">{t.sell.successDesc}</p>
-          <button
-            type="button"
-            onClick={() => navigate({ name: 'account', tab: 'listings' })}
-            className="mt-6 px-6 py-3 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl cursor-pointer"
-          >
-            {t.sell.goToMyListings}
-          </button>
+      <div className="max-w-xl mx-auto px-4 py-10 pb-28">
+        <div className="bg-white border border-emerald-200 rounded-2xl p-6 sm:p-8 text-center shadow-[0_4px_20px_rgba(16,185,129,0.08)]">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F172A]">
+            {t.sell.successTitle}
+          </h1>
+          <p className="text-sm text-slate-600 mt-2 leading-relaxed">{t.sell.successDesc}</p>
+
+          <div className="mt-6 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => navigate({ name: 'detail', id: publishedId })}
+              className="w-full py-3 px-4 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-sm shadow-blue-600/20"
+            >
+              <Eye className="w-4 h-4" />
+              <span>{t.sell.viewPublishedListing}</span>
+            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigate({ name: 'home' })}
+                className="py-2.5 px-4 text-sm font-bold text-[#0F172A] bg-slate-100 hover:bg-slate-200 rounded-xl flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Home className="w-4 h-4 text-blue-600" />
+                <span>{t.sell.goHomeFeed}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ name: 'account', tab: 'listings' })}
+                className="py-2.5 px-4 text-sm font-bold text-slate-700 border border-slate-200 hover:border-blue-400 rounded-xl cursor-pointer"
+              >
+                {t.sell.goToMyListings}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
-  const gradeOptions: { value: ComponentGrade; label: string }[] = [
-    { value: 'excellent', label: t.inspection.grades.excellent },
-    { value: 'good', label: t.inspection.grades.good },
-    { value: 'needs_repair', label: t.inspection.grades.needs_repair },
-    { value: 'not_specified', label: t.inspection.grades.not_specified },
-  ];
-
-  const ynuOptions: { value: YesNoUnknown; label: string }[] = [
-    { value: 'yes', label: t.inspection.yesNoUnknown.yes },
-    { value: 'no', label: t.inspection.yesNoUnknown.no },
-    { value: 'unknown', label: t.inspection.yesNoUnknown.unknown },
-  ];
-
-  const handleSlotUpload = async (slotKey: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
-    setError('');
-    setUploadingSlot(slotKey);
-    try {
-      const formData = new FormData();
-      Array.from(fileList)
-        .slice(0, 4)
-        .forEach((f) => formData.append('photos', f));
-
-      const res = await apiFetch('/api/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Upload failed');
-      } else {
-        const newUrls = (data.urls || []) as string[];
-        if (slotKey === 'general') {
-          setImages((prev) => [...prev, ...newUrls].slice(0, 16));
-        } else {
-          setPhotoSlots((prev) => {
-            const nextSlotUrls = [...(prev[slotKey] || []), ...newUrls].slice(0, 4);
-            const nextSlots = { ...prev, [slotKey]: nextSlotUrls };
-            // Synchronize flat images array cleanly
-            const ordered: string[] = [];
-            for (const s of PHOTO_SLOTS_PASSENGER) {
-              for (const u of nextSlots[s.key] || []) {
-                if (!ordered.includes(u)) ordered.push(u);
-              }
-            }
-            setImages(ordered.slice(0, 16));
-            return nextSlots;
-          });
-        }
-      }
-    } catch {
-      setError('Upload failed');
-    } finally {
-      setUploadingSlot(null);
-      e.target.value = '';
-    }
-  };
-
-  const removeSlotPhoto = (slotKey: string, idx: number) => {
-    if (slotKey === 'general') {
-      setImages((prev) => prev.filter((_, i) => i !== idx));
-      return;
-    }
-    setPhotoSlots((prev) => {
-      const nextSlotUrls = (prev[slotKey] || []).filter((_, i) => i !== idx);
-      const nextSlots = { ...prev, [slotKey]: nextSlotUrls };
-      const ordered: string[] = [];
-      for (const s of PHOTO_SLOTS_PASSENGER) {
-        for (const u of nextSlots[s.key] || []) {
-          if (!ordered.includes(u)) ordered.push(u);
-        }
-      }
-      setImages(ordered.slice(0, 16));
-      return nextSlots;
-    });
-  };
-
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setError('');
-    setUploadingVideo(true);
-    try {
-      const formData = new FormData();
-      formData.append('video', file);
-      const res = await apiFetch('/api/upload-video', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Video upload failed');
-      } else if (data.url) {
-        setVideoUrl(data.url);
-      }
-    } catch {
-      setError('Video upload failed');
-    } finally {
-      setUploadingVideo(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleSpecChange = (key: string, val: string) => {
-    setSpecsValues((prev) => ({ ...prev, [key]: val }));
-  };
-
-  const toggleEquipment = (key: string) => {
-    setEquipment((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
-  };
-
-  const validateBasicStep = (): boolean => {
-    if (!selectedCategory) {
-      setError(t.selectors.selectCategoryFirst);
-      return false;
-    }
-    if (!brand.trim() || !model.trim()) {
-      setError(lang === 'uz' ? 'Marka va modelni tanlang' : 'Выберите марку и модель');
-      return false;
-    }
-    const parsedPrice = Number(priceUzs);
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 1000000) {
-      setError(lang === 'uz' ? "Narx kamida 1 000 000 so'm bo'lishi kerak" : 'Укажите корректную цену (минимум 1 000 000 сум)');
-      return false;
-    }
-    if (mileageKm < 0) {
-      setError(lang === 'uz' ? "Yurgan masofa noto'g'ri" : 'Некорректный пробег');
-      return false;
-    }
-    return true;
-  };
-
-  const validateSpecsStep = (): boolean => {
-    for (const spec of activeCategorySpecs) {
-      if (spec.is_required === 1) {
-        const val = (specsValues[spec.field_key] ?? '').trim();
-        if (!val) {
-          const label = lang === 'uz' ? spec.label_uz : spec.label_ru;
-          setError(lang === 'uz' ? `"${label}" maydonini to'ldiring` : `Заполните обязательное поле «${label}»`);
-          return false;
-        }
-        if (spec.field_type === 'number' && (Number.isNaN(Number(val)) || Number(val) < 0)) {
-          const label = lang === 'uz' ? spec.label_uz : spec.label_ru;
-          setError(lang === 'uz' ? `"${label}" son qiymati bo'lishi kerak` : `Поле «${label}» должно быть числом`);
-          return false;
-        }
-      }
-    }
-    return true;
-  };
-
-  const validateStep = (targetStep: number): boolean => {
-    setError('');
-    if (targetStep <= step) return true;
-
-    if (step === 1 && !validateBasicStep()) return false;
-
-    if (step === 2 && !validateSpecsStep()) return false;
-
-    if (isPassenger && step === 7 && !editListing) {
-      const missing = PHOTO_SLOTS_PASSENGER.some((s) => s.required && (!photoSlots[s.key] || photoSlots[s.key].length === 0));
-      if (missing) {
-        setError(t.inspection.missingRequiredPhotos);
-        return false;
-      }
-    }
-
-    const descriptionStep = isPassenger ? 8 : 4;
-    if (step === descriptionStep) {
-      if (descriptionUz.trim().length < 10) {
-        setError(
-          lang === 'uz'
-            ? "Tavsif kamida 10 ta belgidan iborat bo'lishi kerak"
-            : 'Описание должно содержать минимум 10 символов'
-        );
-        return false;
-      }
-    }
-    return true;
-  };
-
-  const goStep = (next: number) => {
-    if (validateStep(next)) {
-      setStep(next);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const computedTitle = title.trim() || `${brand} ${model} ${year}${trim ? ` ${trim}` : ''}`;
-
-  const inspectionPayload: VehicleInspectionData = {
-    basic: {
-      trim: trim.trim(),
-      city: city.trim(),
-    },
-    engine_gearbox: {
-      engine_condition: engineCondition,
-      gearbox_condition: gearboxCondition,
-    },
-    body_paint: {
-      has_been_repainted: hasBeenRepainted,
-      original_paint_preserved: originalPaintPreserved,
-      has_repainted_panels: hasRepaintedPanels,
-      has_replaced_panels: hasReplacedPanels,
-      has_putty: hasPutty,
-      has_rust_corrosion: hasRustCorrosion,
-      parts: bodyParts,
-    },
-    accident_history: {
-      accident_status: accidentStatus,
-      chassis_damaged: chassisDamaged,
-      airbags_deployed: airbagsDeployed,
-      major_repairs: majorRepairs,
-      current_technical_issues: currentTechnicalIssues,
-      issues_note: issuesNote.trim(),
-    },
-    technical: {
-      suspension,
-      brakes,
-      steering,
-      electrical,
-      air_conditioning: airConditioning,
-      tires,
-      battery,
-    },
-    interior: {
-      seats: seatsCond,
-      dashboard: dashboardCond,
-      steering_wheel: steeringWheelCond,
-      cleanliness,
-      smoking,
-      equipment,
-    },
-    media: {
-      photo_slots: photoSlots,
-      video_url: videoUrl.trim(),
-    },
-    additional: {
-      registered,
-      pledged_or_loan: pledgedOrLoan,
-      negotiable,
-      exchange_possible: exchangePossible,
-    },
-  };
-
-  const handlePublish = async () => {
-    setError('');
-    if (!validateBasicStep() || !validateSpecsStep()) return;
-    if (descriptionUz.trim().length < 10) {
-      setError(
-        lang === 'uz'
-          ? "Tavsif kamida 10 ta belgidan iborat bo'lishi kerak"
-          : 'Описание должно содержать минимум 10 символов'
-      );
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const endpoint = editListing ? `/api/listings/${editListing.id}` : '/api/listings';
-      const method = editListing ? 'PATCH' : 'POST';
-
-      const typedSpecs: Record<string, string | number> = {};
-      for (const spec of activeCategorySpecs) {
-        const raw = (specsValues[spec.field_key] ?? '').trim();
-        if (!raw) continue;
-        typedSpecs[spec.field_key] = spec.field_type === 'number' ? Number(raw) : raw;
-      }
-
-      const matchedBrand =
-        selectedBrandObj ||
-        brands.find((b) => b.name === brand && b.category_id === selectedCategory?.id);
-
-      const res = await apiFetch(endpoint, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          category_id: selectedCategory?.id,
-          category_slug: selectedCategory?.slug || categorySlug,
-          brand_id: matchedBrand?.id,
-          model_id: selectedModelObj?.id,
-          title: computedTitle,
-          brand,
-          model,
-          year: Number(year),
-          price_uzs: Number(priceUzs),
-          mileage_km: Number(mileageKm),
-          region,
-          color,
-          condition,
-          owners_count: Number(ownersCount),
-          vin,
-          specs: typedSpecs,
-          inspection: inspectionPayload,
-          description_uz: descriptionUz.trim(),
-          description_ru: descriptionRu.trim() || descriptionUz.trim(),
-          images,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Could not publish listing');
-      } else {
-        await refreshCatalogMeta();
-        setSubmitted(true);
-      }
-    } catch {
-      setError('Server connection failed');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const renderBasicStep = () => (
-    <div className="space-y-6">
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
-          {t.sell.chooseCategory}
-        </label>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {activeCategories.map((cat) => {
-            const active = cat.slug === categorySlug;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                disabled={Boolean(editListing)}
-                onClick={() => {
-                  setCategorySlug(cat.slug);
-                  setBrand('');
-                  setSelectedBrandObj(undefined);
-                  setModel('');
-                  setSelectedModelObj(undefined);
-                  setSpecsValues({});
-                  setStep(1);
-                }}
-                className={`p-3 rounded-xl border text-left transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                  active
-                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                    : 'bg-slate-50 hover:bg-white text-[#0F172A] border-slate-200 hover:border-blue-500'
-                }`}
-              >
-                <CategoryIcon icon={cat.icon} className={`w-5 h-5 shrink-0 ${active ? 'text-blue-300' : 'text-blue-700'}`} />
-                <span className="text-xs sm:text-sm font-semibold leading-snug">
-                  {lang === 'uz' ? cat.name_uz : cat.name_ru}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.catalog.brand} *</label>
-          <BrandDropdown
-            value={brand}
-            category={categorySlug}
-            onChange={(nextBrand, brandObj) => {
-              setBrand(nextBrand);
-              setSelectedBrandObj(brandObj);
-              setModel('');
-              setSelectedModelObj(undefined);
-            }}
-            brands={brands}
-            allowAll={false}
-            disabled={Boolean(editListing)}
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.catalog.model} *</label>
-          <ModelDropdown
-            brand={brand}
-            category={categorySlug}
-            value={model}
-            onChange={(nextModel, modelObj) => {
-              setModel(nextModel);
-              setSelectedModelObj(modelObj);
-            }}
-            allowAll={false}
-            disabled={Boolean(editListing)}
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.detail.year} *</label>
-          <select
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
-            disabled={Boolean(editListing)}
-            className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl bg-white disabled:opacity-60 min-h-[44px]"
-          >
-            {YEARS_LIST.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.inspection.trim}</label>
-          <input
-            type="text"
-            maxLength={80}
-            value={trim}
-            onChange={(e) => setTrim(e.target.value)}
-            placeholder={t.inspection.trimPlaceholder}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">UZS ({t.catalog.priceRange}) *</label>
-          <input
-            type="number"
-            min={1000000}
-            step={500000}
-            value={priceUzs}
-            onChange={(e) => setPriceUzs(e.target.value)}
-            placeholder="265000000"
-            className="w-full px-3.5 py-2.5 text-sm font-mono font-bold border border-slate-300 rounded-xl"
-          />
-          {Number(priceUzs) >= 1000000 && (
-            <p className="text-[11px] font-mono text-blue-700 mt-1">{formatUzs(Number(priceUzs), lang)}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.catalog.region} *</label>
-          <select
-            value={region}
-            onChange={(e) => setRegion(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-          >
-            {UZBEKISTAN_REGIONS.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.inspection.city}</label>
-          <input
-            type="text"
-            maxLength={80}
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-            placeholder={t.inspection.cityPlaceholder}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-          />
-        </div>
-
-        {categorySlug !== 'special' && (
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.detail.mileage} *</label>
-            <input
-              type="number"
-              min={0}
-              value={mileageKm}
-              onChange={(e) => setMileageKm(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl"
-            />
-          </div>
-        )}
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            {t.detail.vin} <span className="text-slate-400 font-normal">({t.inspection.optionalBadge})</span>
-          </label>
-          <input
-            type="text"
-            maxLength={24}
-            value={vin}
-            onChange={(e) => setVin(e.target.value.toUpperCase())}
-            placeholder="VIN / Serial №"
-            className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl"
-          />
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.catalog.color}</label>
-          <div className="flex flex-wrap gap-2">
-            {CAR_COLORS.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => setColor(c.key)}
-                className={`inline-flex items-center gap-2 px-3 py-2 text-xs rounded-xl border cursor-pointer ${
-                  color === c.key ? 'border-blue-600 bg-blue-50 font-semibold text-blue-900' : 'border-slate-200'
-                }`}
-              >
-                <span className="w-3.5 h-3.5 rounded-full border border-slate-300" style={{ backgroundColor: c.hex }} />
-                <span>{t.labels.color[c.key as keyof typeof t.labels.color]}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderEngineAndSpecsStep = () => {
-    if (!isPassenger) {
-      return (
-        <div className="space-y-6">
-          <DynamicSpecFields mode="form" specs={activeCategorySpecs} values={specsValues} onChange={handleSpecChange} />
-          <div className="pt-5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <SegmentedChoice
-              label={t.inspection.engineCondition}
-              value={engineCondition}
-              options={gradeOptions}
-              onChange={setEngineCondition}
-            />
-            <SegmentedChoice
-              label={t.inspection.gearboxCondition}
-              value={gearboxCondition}
-              options={gradeOptions}
-              onChange={setGearboxCondition}
-            />
-            <SegmentedChoice
-              label={t.inspection.technicalFields.brakes}
-              value={brakes}
-              options={gradeOptions}
-              onChange={setBrakes}
-            />
-            <SegmentedChoice
-              label={t.inspection.technicalFields.electrical}
-              value={electrical}
-              options={gradeOptions}
-              onChange={setElectrical}
-            />
-            <SegmentedChoice
-              label={t.inspection.technicalFields.tires}
-              value={tires}
-              options={gradeOptions}
-              onChange={setTires}
-            />
-            <SegmentedChoice
-              label={t.inspection.technicalFields.battery}
-              value={battery}
-              options={gradeOptions}
-              onChange={setBattery}
-            />
-          </div>
-        </div>
-      );
-    }
-
-    const fuelSpec = activeCategorySpecs.find((s) => s.field_key === 'fuel_type');
-    const transSpec = activeCategorySpecs.find((s) => s.field_key === 'transmission');
-    const bodySpec = activeCategorySpecs.find((s) => s.field_key === 'body_type');
-    const driveSpec = activeCategorySpecs.find((s) => s.field_key === 'drivetrain');
-
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              {t.inspection.engineCapacitySelect} <span className="text-red-600">*</span>
-            </label>
-            <select
-              value={ENGINE_CAPACITIES.includes(specsValues.engine_capacity as (typeof ENGINE_CAPACITIES)[number]) ? specsValues.engine_capacity : specsValues.engine_capacity ? '__custom__' : ''}
-              onChange={(e) => {
-                if (e.target.value !== '__custom__') {
-                  handleSpecChange('engine_capacity', e.target.value);
-                }
-              }}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-            >
-              <option value="">{lang === 'uz' ? 'Tanlang...' : 'Выберите...'}</option>
-              {ENGINE_CAPACITIES.map((cap) => (
-                <option key={cap} value={cap}>
-                  {cap}
-                </option>
-              ))}
-              {specsValues.engine_capacity &&
-                !ENGINE_CAPACITIES.includes(specsValues.engine_capacity as (typeof ENGINE_CAPACITIES)[number]) && (
-                  <option value="__custom__">{specsValues.engine_capacity}</option>
-                )}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.inspection.horsepowerLabel}</label>
-            <input
-              type="number"
-              min={0}
-              value={specsValues.horsepower || ''}
-              onChange={(e) => handleSpecChange('horsepower', e.target.value)}
-              placeholder="150"
-              className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl"
-            />
-          </div>
-
-          {fuelSpec && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {lang === 'uz' ? fuelSpec.label_uz : fuelSpec.label_ru} <span className="text-red-600">*</span>
-              </label>
-              <select
-                value={specsValues.fuel_type || ''}
-                onChange={(e) => handleSpecChange('fuel_type', e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-              >
-                <option value="">{lang === 'uz' ? 'Tanlang...' : 'Выберите...'}</option>
-                {fuelSpec.options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {lang === 'uz' ? opt.label_uz : opt.label_ru}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {transSpec && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {lang === 'uz' ? transSpec.label_uz : transSpec.label_ru} <span className="text-red-600">*</span>
-              </label>
-              <select
-                value={specsValues.transmission || ''}
-                onChange={(e) => handleSpecChange('transmission', e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-              >
-                <option value="">{lang === 'uz' ? 'Tanlang...' : 'Выберите...'}</option>
-                {transSpec.options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {lang === 'uz' ? opt.label_uz : opt.label_ru}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {bodySpec && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {lang === 'uz' ? bodySpec.label_uz : bodySpec.label_ru} <span className="text-red-600">*</span>
-              </label>
-              <select
-                value={specsValues.body_type || ''}
-                onChange={(e) => handleSpecChange('body_type', e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-              >
-                <option value="">{lang === 'uz' ? 'Tanlang...' : 'Выберите...'}</option>
-                {bodySpec.options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {lang === 'uz' ? opt.label_uz : opt.label_ru}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {driveSpec && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {lang === 'uz' ? driveSpec.label_uz : driveSpec.label_ru}
-              </label>
-              <select
-                value={specsValues.drivetrain || ''}
-                onChange={(e) => handleSpecChange('drivetrain', e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-              >
-                <option value="">{t.inspection.notSpecified}</option>
-                {driveSpec.options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {lang === 'uz' ? opt.label_uz : opt.label_ru}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        <div className="pt-5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-5">
-          <SegmentedChoice
-            label={t.inspection.engineCondition}
-            value={engineCondition}
-            options={gradeOptions}
-            onChange={setEngineCondition}
-          />
-          <SegmentedChoice
-            label={t.inspection.gearboxCondition}
-            value={gearboxCondition}
-            options={gradeOptions}
-            onChange={setGearboxCondition}
-          />
-        </div>
-      </div>
-    );
-  };
-
-  const renderBodyPaintStep = () => (
-    <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-lg font-bold text-[#0F172A]">{t.inspection.bodyPaintTitle}</h2>
-        <p className="text-xs text-slate-500 mt-1">{t.inspection.bodyPaintSubtitle}</p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <SegmentedChoice label={t.inspection.qRepainted} value={hasBeenRepainted} options={ynuOptions} onChange={setHasBeenRepainted} />
-        <SegmentedChoice
-          label={t.inspection.qOriginalPaint}
-          value={originalPaintPreserved}
-          options={ynuOptions}
-          onChange={setOriginalPaintPreserved}
-        />
-        <SegmentedChoice
-          label={t.inspection.qRepaintedPanels}
-          value={hasRepaintedPanels}
-          options={ynuOptions}
-          onChange={setHasRepaintedPanels}
-        />
-        <SegmentedChoice
-          label={t.inspection.qReplacedPanels}
-          value={hasReplacedPanels}
-          options={ynuOptions}
-          onChange={setHasReplacedPanels}
-        />
-        <SegmentedChoice label={t.inspection.qPutty} value={hasPutty} options={ynuOptions} onChange={setHasPutty} />
-        <SegmentedChoice
-          label={t.inspection.qRust}
-          value={hasRustCorrosion}
-          options={ynuOptions}
-          onChange={setHasRustCorrosion}
-        />
-      </div>
-
-      <div className="pt-5 border-t border-slate-100 space-y-2">
-        <h3 className="font-display text-base font-bold text-[#0F172A]">{t.inspection.diagramTitle}</h3>
-        <p className="text-xs text-slate-500">{t.inspection.diagramHint}</p>
-        <BodyDiagram value={bodyParts} onChange={setBodyParts} />
-      </div>
-    </div>
-  );
-
-  const renderAccidentStep = () => {
-    const accidentOpts: { value: AccidentSeverity; label: string }[] = [
-      { value: 'no_accidents', label: t.inspection.accidentOptions.no_accidents },
-      { value: 'minor', label: t.inspection.accidentOptions.minor },
-      { value: 'major', label: t.inspection.accidentOptions.major },
-      { value: 'unknown', label: t.inspection.accidentOptions.unknown },
-    ];
-
-    return (
-      <div className="space-y-5">
-        <h2 className="font-display text-lg font-bold text-[#0F172A]">{t.inspection.accidentTitle}</h2>
-
-        <SegmentedChoice
-          label={t.inspection.accidentStatus}
-          value={accidentStatus}
-          options={accidentOpts}
-          onChange={setAccidentStatus}
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-          <SegmentedChoice
-            label={t.inspection.qChassisDamaged}
-            value={chassisDamaged}
-            options={ynuOptions}
-            onChange={setChassisDamaged}
-          />
-          {isPassenger && (
-            <SegmentedChoice
-              label={t.inspection.qAirbagsDeployed}
-              value={airbagsDeployed}
-              options={ynuOptions}
-              onChange={setAirbagsDeployed}
-            />
-          )}
-          <SegmentedChoice label={t.inspection.qMajorRepairs} value={majorRepairs} options={ynuOptions} onChange={setMajorRepairs} />
-          <SegmentedChoice
-            label={t.inspection.qCurrentIssues}
-            value={currentTechnicalIssues}
-            options={ynuOptions}
-            onChange={setCurrentTechnicalIssues}
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.inspection.issuesNote}</label>
-          <textarea
-            rows={3}
-            maxLength={500}
-            value={issuesNote}
-            onChange={(e) => setIssuesNote(e.target.value)}
-            placeholder={t.inspection.issuesNotePlaceholder}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-          />
-        </div>
-      </div>
-    );
-  };
-
-  const renderTechnicalStep = () => (
-    <div className="space-y-5">
-      <h2 className="font-display text-lg font-bold text-[#0F172A]">{t.inspection.technicalTitle}</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <SegmentedChoice
-          label={t.inspection.technicalFields.suspension}
-          value={suspension}
-          options={gradeOptions}
-          onChange={setSuspension}
-        />
-        <SegmentedChoice label={t.inspection.technicalFields.brakes} value={brakes} options={gradeOptions} onChange={setBrakes} />
-        <SegmentedChoice label={t.inspection.technicalFields.steering} value={steering} options={gradeOptions} onChange={setSteering} />
-        <SegmentedChoice
-          label={t.inspection.technicalFields.electrical}
-          value={electrical}
-          options={gradeOptions}
-          onChange={setElectrical}
-        />
-        <SegmentedChoice
-          label={t.inspection.technicalFields.air_conditioning}
-          value={airConditioning}
-          options={gradeOptions}
-          onChange={setAirConditioning}
-        />
-        <SegmentedChoice label={t.inspection.technicalFields.tires} value={tires} options={gradeOptions} onChange={setTires} />
-        <SegmentedChoice label={t.inspection.technicalFields.battery} value={battery} options={gradeOptions} onChange={setBattery} />
-      </div>
-    </div>
-  );
-
-  const renderInteriorStep = () => {
-    const cleanOpts: { value: 'clean' | 'average' | 'needs_cleaning' | 'not_specified'; label: string }[] = [
-      { value: 'clean', label: t.inspection.cleanlinessOptions.clean },
-      { value: 'average', label: t.inspection.cleanlinessOptions.average },
-      { value: 'needs_cleaning', label: t.inspection.cleanlinessOptions.needs_cleaning },
-      { value: 'not_specified', label: t.inspection.cleanlinessOptions.not_specified },
-    ];
-    const smokeOpts: { value: 'non_smoking' | 'smoking' | 'unknown'; label: string }[] = [
-      { value: 'non_smoking', label: t.inspection.smokingOptions.non_smoking },
-      { value: 'smoking', label: t.inspection.smokingOptions.smoking },
-      { value: 'unknown', label: t.inspection.smokingOptions.unknown },
-    ];
-
-    return (
-      <div className="space-y-6">
-        <h2 className="font-display text-lg font-bold text-[#0F172A]">{t.inspection.interiorTitle}</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <SegmentedChoice label={t.inspection.interiorFields.seats} value={seatsCond} options={gradeOptions} onChange={setSeatsCond} />
-          <SegmentedChoice
-            label={t.inspection.interiorFields.dashboard}
-            value={dashboardCond}
-            options={gradeOptions}
-            onChange={setDashboardCond}
-          />
-          <SegmentedChoice
-            label={t.inspection.interiorFields.steering_wheel}
-            value={steeringWheelCond}
-            options={gradeOptions}
-            onChange={setSteeringWheelCond}
-          />
-          <SegmentedChoice
-            label={t.inspection.interiorFields.cleanliness}
-            value={cleanliness}
-            options={cleanOpts}
-            onChange={setCleanliness}
-          />
-          <SegmentedChoice
-            label={t.inspection.interiorFields.smoking}
-            value={smoking}
-            options={smokeOpts}
-            onChange={setSmoking}
-          />
-        </div>
-
-        <div className="pt-4 border-t border-slate-100">
-          <label className="block text-xs font-semibold text-slate-700 mb-2.5">{t.inspection.interiorEquipmentTitle}</label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {INTERIOR_EQUIPMENT_OPTIONS.map((key) => {
-              const checked = equipment.includes(key);
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => toggleEquipment(key)}
-                  className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition-colors cursor-pointer ${
-                    checked
-                      ? 'bg-blue-50 border-blue-600 text-blue-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  {checked ? '✓ ' : ''}
-                  {t.inspection.equipmentOptions[key]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderMediaSection = () => (
-    <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-lg font-bold text-[#0F172A]">{t.inspection.mediaTitle}</h2>
-        {isPassenger && <p className="text-xs text-slate-500 mt-1">{t.inspection.mediaSubtitle}</p>}
-      </div>
-
-      {isPassenger ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {PHOTO_SLOTS_PASSENGER.map((slot) => {
-            const slotUrls = photoSlots[slot.key] || [];
-            const isSlotBusy = uploadingSlot === slot.key;
-            return (
-              <div key={slot.key} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                    <Camera className="w-3.5 h-3.5 text-blue-600" />
-                    {t.inspection.photoSlots[slot.key]}
-                  </span>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                      slot.required ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {slot.required ? t.inspection.requiredBadge : t.inspection.optionalBadge}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {slotUrls.map((url, idx) => (
-                    <div key={url + idx} className="relative w-20 h-16 rounded-xl overflow-hidden border border-slate-200 bg-white">
-                      <img src={url} alt={`${slot.key} ${idx + 1}`} className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => removeSlotPhoto(slot.key, idx)}
-                        className="absolute top-1 right-1 p-1 bg-white/90 text-red-600 rounded-md border border-slate-200 cursor-pointer"
-                        aria-label="Remove photo"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-
-                  {slotUrls.length < 4 && (
-                    <label className="w-20 h-16 rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-600 flex flex-col items-center justify-center cursor-pointer bg-white text-slate-500 hover:text-blue-600">
-                      <ImagePlus className="w-4 h-4" />
-                      <span className="text-[10px] font-semibold mt-0.5">{isSlotBusy ? '...' : '+'}</span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        multiple
-                        disabled={Boolean(uploadingSlot)}
-                        onChange={(e) => handleSlotUpload(slot.key, e)}
-                        className="hidden"
-                      />
-                    </label>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-2">{t.sell.uploadPhotos}</label>
-          <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-blue-600 rounded-2xl p-6 cursor-pointer transition-colors bg-slate-50/70">
-            <ImagePlus className="w-7 h-7 text-blue-700 mb-2" />
-            <span className="text-sm font-semibold text-[#0F172A]">
-              {uploadingSlot === 'general' ? t.sell.uploading : t.sell.uploadPhotos}
-            </span>
-            <span className="text-xs text-slate-500 mt-1">{t.sell.uploadHint}</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              disabled={Boolean(uploadingSlot) || images.length >= 16}
-              onChange={(e) => handleSlotUpload('general', e)}
-              className="hidden"
-            />
-          </label>
-        </div>
-      )}
-
-      {images.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold text-slate-600 mb-2">
-            {lang === 'uz' ? `Yuklangan barcha rasmlar (${images.length})` : `Все загруженные фото (${images.length})`}
-          </p>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-            {images.map((url, idx) => (
-              <div key={url + idx} className="relative aspect-[4/3] rounded-xl overflow-hidden border border-slate-200">
-                <img src={url} alt={`Vehicle ${idx + 1}`} className="w-full h-full object-cover" />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Optional Video */}
-      <div className="pt-4 border-t border-slate-100 space-y-2.5">
-        <label className="block text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-          <Film className="w-4 h-4 text-violet-600" />
-          {t.inspection.videoLabel}
-        </label>
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="url"
-            maxLength={300}
-            value={videoUrl}
-            onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder={t.inspection.videoUrlPlaceholder}
-            className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-          />
-          <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0F172A] bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer shrink-0">
-            <Film className="w-4 h-4" />
-            <span>{uploadingVideo ? t.sell.uploading : t.inspection.uploadVideoBtn}</span>
-            <input
-              type="file"
-              accept="video/mp4,video/webm"
-              disabled={uploadingVideo}
-              onChange={handleVideoUpload}
-              className="hidden"
-            />
-          </label>
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderAdditionalAndDescriptionStep = () => (
-    <div className="space-y-6">
-      <h2 className="font-display text-lg font-bold text-[#0F172A]">{t.inspection.additionalTitle}</h2>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.detail.owners}</label>
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={ownersCount}
-            onChange={(e) => setOwnersCount(Number(e.target.value))}
-            className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.detail.condition}</label>
-          <select
-            value={condition}
-            onChange={(e) => setCondition(e.target.value as Listing['condition'])}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-          >
-            {CONDITIONS.map((c) => (
-              <option key={c} value={c}>
-                {t.labels.condition[c]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <SegmentedChoice label={t.inspection.qRegistered} value={registered} options={ynuOptions} onChange={setRegistered} />
-        <SegmentedChoice label={t.inspection.qPledged} value={pledgedOrLoan} options={ynuOptions} onChange={setPledgedOrLoan} />
-        <SegmentedChoice label={t.inspection.qNegotiable} value={negotiable} options={ynuOptions} onChange={setNegotiable} />
-        <SegmentedChoice
-          label={t.inspection.qExchange}
-          value={exchangePossible}
-          options={ynuOptions}
-          onChange={setExchangePossible}
-        />
-      </div>
-
-      <div className="pt-4 border-t border-slate-100 space-y-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.sell.listingTitle}</label>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={`${brand} ${model} ${year}`}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            {t.sell.descriptionUz} <span className="text-red-600">*</span>
-          </label>
-          <textarea
-            rows={4}
-            value={descriptionUz}
-            onChange={(e) => setDescriptionUz(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.sell.descriptionRu}</label>
-          <textarea
-            rows={3}
-            value={descriptionRu}
-            onChange={(e) => setDescriptionRu(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-          />
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderGradeLabel = (g: ComponentGrade) => t.inspection.grades[g] || t.inspection.notSpecified;
-  const renderYnuLabel = (v: YesNoUnknown) =>
-    v === 'unknown' ? t.inspection.notSpecified : t.inspection.yesNoUnknown[v];
-
-  const renderPreviewStep = () => (
-    <div className="space-y-6">
-      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
-        <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-bold">{t.inspection.sellerDeclaredBadge}</p>
-          <p className="mt-0.5 text-amber-800">{t.inspection.sellerDeclaredNotice}</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-        <div className="aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
-          <VehicleImage
-            src={images[0]}
-            alt={computedTitle}
-            categorySlug={categorySlug}
-            bodyType={selectedModelObj?.body_type || editListing?.body_type || 'sedan'}
-            color={color}
-            brand={brand}
-            model={model}
-          />
-        </div>
-        <div className="space-y-3">
-          <p className="text-xs font-mono text-slate-500">
-            {selectedCategory ? (lang === 'uz' ? selectedCategory.name_uz : selectedCategory.name_ru) : ''} · {year}
-            {categorySlug !== 'special' ? ` · ${formatKm(mileageKm, lang)}` : ''} · {region}
-            {city ? ` (${city})` : ''}
-          </p>
-          <h2 className="font-display text-2xl font-bold text-[#0F172A]">{computedTitle}</h2>
-          <p className="font-mono text-2xl font-bold text-blue-700">{formatUzs(Number(priceUzs || 0), lang)}</p>
-
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-2 border-t border-slate-100 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">{t.inspection.trim}:</span>
-              <span className="font-semibold text-[#0F172A]">{trim || t.inspection.notSpecified}</span>
-            </div>
-            {activeCategorySpecs.map((spec) => (
-              <div key={spec.id} className="flex items-center justify-between gap-2">
-                <span className="text-slate-500">{lang === 'uz' ? spec.label_uz : spec.label_ru}:</span>
-                <span className="font-semibold text-[#0F172A] font-mono">
-                  {formatSpecValue(spec, specsValues[spec.field_key], lang)}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <p className="text-sm text-slate-700 pt-2 border-t border-slate-100 whitespace-pre-line">
-            {lang === 'uz' ? descriptionUz : descriptionRu || descriptionUz}
-          </p>
-        </div>
-      </div>
-
-      {/* Condition Summary Passport */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5 space-y-5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-display text-base font-bold text-[#0F172A]">{t.inspection.reportSummaryBanner}</h3>
-          <button
-            type="button"
-            onClick={() => setStep(2)}
-            className="text-xs font-semibold text-blue-700 inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            {t.inspection.editStepBtn}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5">
-            <p className="font-bold text-[#0F172A]">{t.inspection.engineCondition}: {renderGradeLabel(engineCondition)}</p>
-            <p className="font-bold text-[#0F172A]">{t.inspection.gearboxCondition}: {renderGradeLabel(gearboxCondition)}</p>
-            <p className="text-slate-600">
-              {t.inspection.accidentStatus}:{' '}
-              <span className="font-semibold text-[#0F172A]">{t.inspection.accidentOptions[accidentStatus]}</span>
-            </p>
-          </div>
-          <div className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5">
-            <p className="text-slate-600">
-              {t.inspection.qRegistered}: <span className="font-semibold text-[#0F172A]">{renderYnuLabel(registered)}</span>
-            </p>
-            <p className="text-slate-600">
-              {t.inspection.qPledged}: <span className="font-semibold text-[#0F172A]">{renderYnuLabel(pledgedOrLoan)}</span>
-            </p>
-            <p className="text-slate-600">
-              {t.inspection.qNegotiable}: <span className="font-semibold text-[#0F172A]">{renderYnuLabel(negotiable)}</span>
-            </p>
-          </div>
-        </div>
-
-        {isPassenger && (
-          <div className="space-y-3 pt-2 border-t border-slate-200/80">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-bold text-[#0F172A]">{t.inspection.diagramTitle}</p>
-              <button
-                type="button"
-                onClick={() => setStep(3)}
-                className="text-xs font-semibold text-blue-700 cursor-pointer"
-              >
-                {t.inspection.editStepBtn}
-              </button>
-            </div>
-            <BodyDiagram value={bodyParts} readOnly />
-          </div>
-        )}
-      </div>
-
-      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
-        {t.sell.previewNote}
-      </div>
-    </div>
-  );
+  const parsedPrice = Number(priceUzs);
 
   return (
-    <div className="max-w-4xl mx-auto px-3.5 sm:px-6 pt-5 pb-24">
-      <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
-        {editListing ? t.sell.editTitle : t.sell.title}
-      </h1>
-      <p className="text-xs sm:text-sm text-slate-500 mt-1">{t.sell.subtitle}</p>
-
-      {/* Progress Stepper */}
-      <div className="mt-5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {stepsLabels.map((label, idx) => {
-          const stepNum = idx + 1;
-          const active = step === stepNum;
-          const done = step > stepNum;
-          return (
-            <button
-              key={label}
-              type="button"
-              onClick={() => (stepNum < step ? setStep(stepNum) : goStep(stepNum))}
-              className={`px-3 py-2 text-xs font-semibold rounded-xl border text-left transition-colors cursor-pointer shrink-0 ${
-                active
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : done
-                    ? 'bg-blue-50 text-blue-800 border-blue-200'
-                    : 'bg-white text-slate-500 border-slate-200'
-              }`}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-
-      {error && (
-        <div className="mt-4 p-3.5 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+    <div className="min-h-screen bg-slate-50/60 pb-28">
+      <div className="max-w-2xl mx-auto px-3.5 sm:px-6 pt-4 space-y-4">
+        {/* Page Header */}
+        <div className="px-1">
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F172A]">
+            {editListing ? t.sell.editTitle : t.sell.title}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">{t.sell.subtitle}</p>
         </div>
-      )}
 
-      <div className="mt-5 bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-xs">
-        {step === 1 && renderBasicStep()}
-        {step === 2 && renderEngineAndSpecsStep()}
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {/* 1. Vehicle Category */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+              {t.sell.chooseCategory} <span className="text-red-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {activeCategories.map((cat) => {
+                const selected = categorySlug === cat.slug;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    disabled={Boolean(editListing)}
+                    onClick={() => handleCategoryChange(cat.slug)}
+                    className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                      selected
+                        ? 'bg-gradient-to-br from-blue-600 to-violet-600 text-white border-transparent shadow-sm shadow-blue-600/20'
+                        : 'bg-slate-50 border-slate-200/80 text-[#0F172A] hover:border-blue-300'
+                    }`}
+                  >
+                    <span
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        selected ? 'bg-white/20 text-white' : 'bg-white text-blue-600 shadow-2xs'
+                      }`}
+                    >
+                      <CategoryIcon icon={cat.icon} className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs font-bold leading-snug line-clamp-2">
+                      {lang === 'uz' ? cat.name_uz : cat.name_ru}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-        {isPassenger ? (
-          <>
-            {step === 3 && renderBodyPaintStep()}
-            {step === 4 && renderAccidentStep()}
-            {step === 5 && renderTechnicalStep()}
-            {step === 6 && renderInteriorStep()}
-            {step === 7 && renderMediaSection()}
-            {step === 8 && renderAdditionalAndDescriptionStep()}
-            {step === 9 && renderPreviewStep()}
-          </>
-        ) : (
-          <>
-            {step === 3 && renderAccidentStep()}
-            {step === 4 && (
-              <div className="space-y-8">
-                {renderMediaSection()}
-                <div className="pt-6 border-t border-slate-200">{renderAdditionalAndDescriptionStep()}</div>
+          {/* 2. Brand, Model, Year + Auto-generated title */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t.catalog.brand} <span className="text-red-500">*</span>
+                </label>
+                <BrandDropdown
+                  value={brand}
+                  category={categorySlug}
+                  brands={brands}
+                  allowAll={false}
+                  disabled={Boolean(editListing)}
+                  onChange={(nextBrand, brandObj) => {
+                    setBrand(nextBrand);
+                    setBrandId(brandObj?.id || 0);
+                    setModel('');
+                    setModelId(0);
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t.catalog.model} <span className="text-red-500">*</span>
+                </label>
+                <ModelDropdown
+                  brand={brand}
+                  category={categorySlug}
+                  value={model}
+                  allowAll={false}
+                  disabled={Boolean(editListing)}
+                  onChange={(nextModel, modelObj) => {
+                    setModel(nextModel);
+                    setModelId(modelObj?.id || 0);
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="sell-year" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t.detail.year} <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="sell-year"
+                  value={year}
+                  onChange={(e) => setYear(Number(e.target.value))}
+                  disabled={Boolean(editListing)}
+                  className="w-full h-[44px] px-3.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600 disabled:opacity-60"
+                >
+                  {YEARS_LIST.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t.sell.listingTitle}
+                </label>
+                <div className="h-[44px] px-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80 flex items-center text-sm font-bold text-[#0F172A] truncate">
+                  {autoGeneratedTitle}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Price & Mileage / Working Hours */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="sell-price" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {lang === 'uz' ? "Narx (so'm)" : 'Цена (сум)'} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="sell-price"
+                  type="number"
+                  min={1000000}
+                  step={500000}
+                  required
+                  value={priceUzs}
+                  onChange={(e) => setPriceUzs(e.target.value)}
+                  placeholder="145000000"
+                  className="w-full h-[44px] px-3.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                />
+                {Number.isFinite(parsedPrice) && parsedPrice >= 1_000_000 && (
+                  <p className="text-[11px] font-semibold text-blue-700 mt-1 font-mono tabular-nums">
+                    {formatUzs(parsedPrice, lang)}
+                  </p>
+                )}
+              </div>
+
+              {categorySlug === 'special' ? (
+                <div>
+                  <label htmlFor="sell-hours" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {t.sell.workingHoursLabel} <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="sell-hours"
+                    type="number"
+                    min={0}
+                    required
+                    value={workingHours}
+                    onChange={(e) => setWorkingHours(e.target.value)}
+                    placeholder="1200"
+                    className="w-full h-[44px] px-3.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="sell-mileage" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {t.sell.mileageRequiredHint} <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="sell-mileage"
+                    type="number"
+                    min={0}
+                    required
+                    value={mileageKm}
+                    onChange={(e) => setMileageKm(e.target.value)}
+                    placeholder="45000"
+                    className="w-full h-[44px] px-3.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 4. Region, City & Phone */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="sell-region" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t.catalog.region} <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    id="sell-region"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                    className="w-full h-[44px] pl-9 pr-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                  >
+                    {UZBEKISTAN_REGIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="sell-city" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t.sell.cityLabel} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="sell-city"
+                  type="text"
+                  required
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder={t.sell.cityPlaceholder}
+                  className="w-full h-[44px] px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="sell-phone" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {t.sell.phoneLabel} <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="sell-phone"
+                  type="tel"
+                  required
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  placeholder={t.sell.phonePlaceholder}
+                  className="w-full h-[44px] pl-9 pr-3.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* 5. Vehicle Photos (Minimum 1) */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#0F172A]">
+                  {t.sell.uploadPhotos} <span className="text-red-500">*</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">{t.sell.uploadHint}</p>
+              </div>
+              <span className="text-xs font-mono font-bold text-blue-700 tabular-nums">
+                {images.length} / 8
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+              {images.map((url, idx) => (
+                <div
+                  key={`${url}-${idx}`}
+                  className="relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 group"
+                >
+                  <img src={url} alt={`Vehicle ${idx + 1}`} className="w-full h-full object-cover" />
+                  {idx === 0 && (
+                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
+                      {t.sell.mainPhotoBadge}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveImage(idx)}
+                    aria-label={t.account.delete}
+                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-slate-950/75 text-white flex items-center justify-center cursor-pointer hover:bg-red-600 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+
+              {images.length < 8 && (
+                <label className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/40 flex flex-col items-center justify-center gap-1.5 text-center p-2 cursor-pointer transition-colors">
+                  {uploading ? (
+                    <>
+                      <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
+                      <span className="text-[11px] font-semibold text-blue-700">{t.sell.uploading}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-5 h-5 text-blue-600" />
+                      <span className="text-[11px] font-bold text-slate-700">
+                        {lang === 'uz' ? 'Rasm tanlash' : 'Добавить фото'}
+                      </span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    disabled={uploading}
+                    onChange={handlePhotoUpload}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+          </section>
+
+          {/* 6. Short Description */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-2 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+            <label htmlFor="sell-desc" className="block text-xs font-semibold text-slate-700">
+              {t.sell.descriptionUz} <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              id="sell-desc"
+              rows={4}
+              required
+              minLength={10}
+              value={descriptionUz}
+              onChange={(e) => setDescriptionUz(e.target.value)}
+              placeholder={t.sell.descriptionPlaceholder}
+              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600 resize-y"
+            />
+          </section>
+
+          {/* 7. Collapsed Optional Fields Accordion ("Qo‘shimcha ma'lumotlar") */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+            <button
+              type="button"
+              aria-expanded={optionalOpen}
+              onClick={() => setOptionalOpen((o) => !o)}
+              className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <h2 className="font-display text-sm sm:text-base font-bold text-[#0F172A]">
+                  {t.sell.optionalAccordionTitle}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">{t.sell.optionalAccordionHint}</p>
+              </div>
+              <ChevronDown
+                className={`w-5 h-5 text-slate-500 shrink-0 transition-transform duration-200 ${
+                  optionalOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {optionalOpen && (
+              <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {optionalSpecs.map((spec) => {
+                  const label = lang === 'uz' ? spec.label_uz : spec.label_ru;
+                  const unit = lang === 'uz' ? spec.unit_uz : spec.unit_ru;
+                  const val = specsValues[spec.field_key] || '';
+
+                  return (
+                    <div key={spec.id}>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        {label}
+                        {unit ? ` (${unit})` : ''}
+                      </label>
+                      {spec.field_type === 'select' ? (
+                        <select
+                          value={val}
+                          onChange={(e) => handleSpecChange(spec.field_key, e.target.value)}
+                          className="w-full h-[44px] px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                        >
+                          <option value="">{t.inspection.notSpecified}</option>
+                          {spec.options.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {lang === 'uz' ? opt.label_uz : opt.label_ru}
+                            </option>
+                          ))}
+                        </select>
+                      ) : spec.field_type === 'number' ? (
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={val}
+                          onChange={(e) => handleSpecChange(spec.field_key, e.target.value)}
+                          placeholder={unit ? `... ${unit}` : ''}
+                          className="w-full h-[44px] px-3.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => handleSpecChange(spec.field_key, e.target.value)}
+                          className="w-full h-[44px] px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Vehicle Condition */}
+                <div>
+                  <label htmlFor="sell-condition" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {t.detail.condition}
+                  </label>
+                  <select
+                    id="sell-condition"
+                    value={condition}
+                    onChange={(e) => setCondition(e.target.value)}
+                    className="w-full h-[44px] px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                  >
+                    <option value="">{t.inspection.notSpecified}</option>
+                    <option value="excellent">{t.labels.condition.excellent}</option>
+                    <option value="good">{t.labels.condition.good}</option>
+                    <option value="fair">{t.labels.condition.fair}</option>
+                  </select>
+                </div>
+
+                {/* Body Paint Condition (Passenger & Electric) */}
+                {(categorySlug === 'passenger' || categorySlug === 'electric') && (
+                  <div>
+                    <label htmlFor="sell-paint" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      {t.sell.paintConditionLabel}
+                    </label>
+                    <select
+                      id="sell-paint"
+                      value={paintCondition}
+                      onChange={(e) => setPaintCondition(e.target.value as PaintCondition)}
+                      className="w-full h-[44px] px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                    >
+                      <option value="not_specified">{t.inspection.notSpecified}</option>
+                      <option value="original">{t.sell.paintOptions.original}</option>
+                      <option value="partially_repainted">{t.sell.paintOptions.partially_repainted}</option>
+                      <option value="fully_repainted">{t.sell.paintOptions.fully_repainted}</option>
+                    </select>
+                  </div>
+                )}
+
+                {/* Accident History */}
+                <div>
+                  <label htmlFor="sell-accident" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {t.sell.accidentLabel}
+                  </label>
+                  <select
+                    id="sell-accident"
+                    value={accidentStatus}
+                    onChange={(e) => setAccidentStatus(e.target.value as AccidentSeverity)}
+                    className="w-full h-[44px] px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                  >
+                    <option value="unknown">{t.sell.accidentOptions.unknown}</option>
+                    <option value="no_accidents">{t.sell.accidentOptions.no_accidents}</option>
+                    <option value="had_accident">{t.sell.accidentOptions.had_accident}</option>
+                  </select>
+                </div>
               </div>
             )}
-            {step === 5 && renderPreviewStep()}
-          </>
-        )}
+          </section>
 
-        {/* Navigation Footer */}
-        <div className="mt-8 pt-6 border-t border-slate-200 flex items-center justify-between gap-4">
-          {step > 1 ? (
-            <button
-              type="button"
-              onClick={() => {
-                setError('');
-                setStep((s) => s - 1);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-700 border border-slate-300 hover:border-slate-400 rounded-xl cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>{t.sell.prev}</span>
-            </button>
-          ) : (
-            <div />
+          {error && (
+            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-700">
+              {error}
+            </div>
           )}
 
-          {step < totalSteps ? (
+          {/* Submit CTA */}
+          <div className="pt-1 space-y-2">
             <button
-              type="button"
-              onClick={() => goStep(step + 1)}
-              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 rounded-xl cursor-pointer"
+              type="submit"
+              disabled={submitting || uploading}
+              className="w-full h-12 rounded-2xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white text-sm sm:text-base font-extrabold shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-all"
             >
-              <span>{t.sell.next}</span>
-              <ArrowRight className="w-4 h-4" />
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{editListing ? t.sell.saveChanges : t.sell.publish}</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={handlePublish}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 rounded-xl cursor-pointer disabled:opacity-60"
-            >
-              <span>{submitting ? '...' : editListing ? t.sell.saveChanges : t.sell.publish}</span>
-            </button>
-          )}
-        </div>
+            <p className="text-[11px] text-center text-slate-500">{t.sell.previewNote}</p>
+          </div>
+        </form>
       </div>
     </div>
   );

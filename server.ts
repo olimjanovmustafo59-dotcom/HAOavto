@@ -35,6 +35,7 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') {
     res.sendStatus(204);
     return;
@@ -188,7 +189,8 @@ function sanitizeVideoUrl(raw: unknown): string {
 
 const ALLOWED_GRADES = new Set(['excellent', 'good', 'needs_repair', 'not_specified']);
 const ALLOWED_YNU = new Set(['yes', 'no', 'unknown']);
-const ALLOWED_ACCIDENT = new Set(['no_accidents', 'minor', 'major', 'unknown']);
+const ALLOWED_ACCIDENT = new Set(['no_accidents', 'had_accident', 'minor', 'major', 'unknown']);
+const ALLOWED_PAINT_CONDITION = new Set(['original', 'partially_repainted', 'fully_repainted', 'not_specified']);
 const ALLOWED_BODY_PARTS = new Set([
   'front_hood',
   'roof',
@@ -291,6 +293,7 @@ function sanitizeInspectionData(raw: unknown, existingTimestamp?: string) {
       gearbox_condition: pickEnum(engineSrc.gearbox_condition, ALLOWED_GRADES, 'not_specified'),
     },
     body_paint: {
+      paint_condition: pickEnum(bodySrc.paint_condition, ALLOWED_PAINT_CONDITION, 'not_specified'),
       has_been_repainted: pickEnum(bodySrc.has_been_repainted, ALLOWED_YNU, 'unknown'),
       original_paint_preserved: pickEnum(bodySrc.original_paint_preserved, ALLOWED_YNU, 'unknown'),
       has_repainted_panels: pickEnum(bodySrc.has_repainted_panels, ALLOWED_YNU, 'unknown'),
@@ -1079,7 +1082,7 @@ app.get('/api/listings/:id', optionalAuth, (req: AuthedRequest, res: Response) =
   const row = db
     .prepare(
       `SELECT l.*, c.name_uz as category_name_uz, c.name_ru as category_name_ru,
-              u.name as seller_name, u.phone as seller_phone, u.telegram as seller_telegram, u.account_type as seller_type,
+              u.name as seller_name, COALESCE(NULLIF(l.contact_phone, ''), u.phone) as seller_phone, u.telegram as seller_telegram, u.account_type as seller_type,
               u.verified as seller_verified, u.region as seller_region, u.created_at as seller_joined_at
        FROM listings l
        JOIN users u ON l.seller_id = u.id
@@ -1132,7 +1135,7 @@ app.get('/api/my/listings', authenticateToken, (req: AuthedRequest, res: Respons
   const rows = db
     .prepare(
       `SELECT l.*, c.name_uz as category_name_uz, c.name_ru as category_name_ru,
-              u.name as seller_name, u.account_type as seller_type, u.verified as seller_verified
+              u.name as seller_name, COALESCE(NULLIF(l.contact_phone, ''), u.phone) as seller_phone, u.account_type as seller_type, u.verified as seller_verified
        FROM listings l
        JOIN users u ON l.seller_id = u.id
        LEFT JOIN vehicle_categories c ON l.category_id = c.id
@@ -1204,10 +1207,15 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
   const priceUzs = Number(body.price_uzs);
   const mileageKm = Number(body.mileage_km ?? 0);
   const region = String(body.region || '').trim();
+  const city = String(body.city || body.inspection?.basic?.city || '').trim().slice(0, 80);
+  const sellerRow = db.prepare('SELECT phone FROM users WHERE id = ?').get(req.auth.userId) as
+    | { phone: string }
+    | undefined;
+  const contactPhone = String(body.contact_phone || sellerRow?.phone || '').trim().slice(0, 24);
   const color = String(body.color || 'white').trim();
-  const condition = ['new', 'excellent', 'good', 'fair'].includes(String(body.condition))
+  const condition = ['new', 'excellent', 'good', 'fair', 'not_specified'].includes(String(body.condition))
     ? String(body.condition)
-    : 'excellent';
+    : 'not_specified';
   const ownersCount = Math.min(Math.max(Number(body.owners_count) || 1, 1), 10);
   const vin = String(body.vin || '')
     .trim()
@@ -1231,9 +1239,19 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
     return;
   }
 
-  // Keep core summary columns aligned cleanly from specs
-  const fuelType = String(cleanSpecs.fuel_type || cleanSpecs.fuel_or_battery || (category.slug === 'electric' ? 'electric' : 'petrol'));
-  const transmission = String(cleanSpecs.transmission || (category.slug === 'electric' ? 'automatic' : 'manual'));
+  if (contactPhone.length < 9) {
+    res.status(400).json({ error: 'Please enter a valid contact phone number' });
+    return;
+  }
+
+  if (images.length < 1) {
+    res.status(400).json({ error: 'Please upload at least 1 vehicle photo' });
+    return;
+  }
+
+  // Keep core summary columns aligned cleanly from optional specs without faking omitted details
+  const fuelType = String(cleanSpecs.fuel_type || cleanSpecs.fuel_or_battery || (category.slug === 'electric' ? 'electric' : ''));
+  const transmission = String(cleanSpecs.transmission || (category.slug === 'electric' ? 'automatic' : ''));
   const bodyType = String(
     cleanSpecs.body_type ||
       cleanSpecs.equipment_type ||
@@ -1249,24 +1267,30 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
       cleanSpecs.engine ||
       (cleanSpecs.battery_kwh ? `${cleanSpecs.battery_kwh} kWh` : '') ||
       (cleanSpecs.engine_power ? `${cleanSpecs.engine_power} HP` : '') ||
-      'Standard'
+      ''
   );
-  const horsepower = Number(cleanSpecs.horsepower || cleanSpecs.engine_power || cleanSpecs.power_kw || 120);
-  const drivetrain = String(cleanSpecs.drivetrain || cleanSpecs.axle_config || 'FWD');
+  const horsepower = Number(cleanSpecs.horsepower || cleanSpecs.engine_power || cleanSpecs.power_kw || 0);
+  const drivetrain = String(cleanSpecs.drivetrain || cleanSpecs.axle_config || '');
 
-  const cleanInspection = sanitizeInspectionData(body.inspection);
-  const title = String(body.title || `${brandRow.name} ${modelRow.name} ${year}`).trim().slice(0, 120);
+  const cleanInspection = sanitizeInspectionData({
+    ...(body.inspection && typeof body.inspection === 'object' ? body.inspection : {}),
+    basic: {
+      ...(body.inspection?.basic && typeof body.inspection.basic === 'object' ? body.inspection.basic : {}),
+      city,
+    },
+  });
+  const title = `${brandRow.name} ${modelRow.name} ${year}`.trim().slice(0, 120);
   const now = new Date().toISOString();
 
   const result = db
     .prepare(
       `INSERT INTO listings (
         seller_id, category_id, category_slug, brand_id, model_id,
-        title, brand, model, year, price_uzs, mileage_km, region,
+        title, brand, model, year, price_uzs, mileage_km, region, city, contact_phone,
         fuel_type, transmission, body_type, color, engine_volume, horsepower,
         drivetrain, condition, owners_count, vin, specs_json, inspection_json, description_uz, description_ru,
         images_json, status, is_premium, is_recommended, views_count, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, 0, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 0, 0, 0, ?, ?)`
     )
     .run(
       req.auth.userId,
@@ -1281,6 +1305,8 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
       Math.round(priceUzs),
       Math.round(mileageKm),
       region,
+      city,
+      contactPhone,
       fuelType,
       transmission,
       bodyType,
@@ -1302,8 +1328,12 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
 
   const created = db
     .prepare(
-      `SELECT l.*, c.name_uz as category_name_uz, c.name_ru as category_name_ru
-       FROM listings l LEFT JOIN vehicle_categories c ON l.category_id = c.id WHERE l.id = ?`
+      `SELECT l.*, c.name_uz as category_name_uz, c.name_ru as category_name_ru,
+              u.name as seller_name, COALESCE(NULLIF(l.contact_phone, ''), u.phone) as seller_phone, u.account_type as seller_type, u.verified as seller_verified
+       FROM listings l
+       JOIN users u ON l.seller_id = u.id
+       LEFT JOIN vehicle_categories c ON l.category_id = c.id
+       WHERE l.id = ?`
     )
     .get(Number(result.lastInsertRowid)) as Record<string, unknown>;
   res.status(201).json({ listing: mapListingRow(created) });
@@ -1327,8 +1357,16 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
   const priceUzs = body.price_uzs !== undefined ? Number(body.price_uzs) : Number(existing.price_uzs);
   const mileageKm = body.mileage_km !== undefined ? Number(body.mileage_km) : Number(existing.mileage_km);
   const region = typeof body.region === 'string' && body.region.trim() ? body.region.trim() : String(existing.region);
+  const city =
+    typeof body.city === 'string'
+      ? body.city.trim().slice(0, 80)
+      : String(existing.city || body.inspection?.basic?.city || '');
+  const contactPhone =
+    typeof body.contact_phone === 'string' && body.contact_phone.trim()
+      ? body.contact_phone.trim().slice(0, 24)
+      : String(existing.contact_phone || '');
   const color = typeof body.color === 'string' && body.color.trim() ? body.color.trim() : String(existing.color);
-  const condition = ['new', 'excellent', 'good', 'fair'].includes(String(body.condition))
+  const condition = ['new', 'excellent', 'good', 'fair', 'not_specified'].includes(String(body.condition))
     ? String(body.condition)
     : String(existing.condition);
   const ownersCount =
@@ -1363,8 +1401,8 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
   let transmission = String(existing.transmission);
   let bodyType = String(existing.body_type);
   let engineVolume = String(existing.engine_volume);
-  let horsepower = Number(existing.horsepower || 120);
-  let drivetrain = String(existing.drivetrain || 'FWD');
+  let horsepower = Number(existing.horsepower || 0);
+  let drivetrain = String(existing.drivetrain || '');
 
   if (body.specs && typeof body.specs === 'object') {
     const specCheck = validateSpecsForCategory(Number(existing.category_id || 1), body.specs);
@@ -1374,9 +1412,8 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
     }
     const cleanSpecs = specCheck.specs;
     nextSpecsJson = JSON.stringify(cleanSpecs);
-    const catSlug = String(existing.category_slug || 'passenger');
-    fuelType = String(cleanSpecs.fuel_type || cleanSpecs.fuel_or_battery || fuelType);
-    transmission = String(cleanSpecs.transmission || transmission);
+    fuelType = String(cleanSpecs.fuel_type ?? cleanSpecs.fuel_or_battery ?? '');
+    transmission = String(cleanSpecs.transmission ?? '');
     bodyType = String(
       cleanSpecs.body_type ||
         cleanSpecs.equipment_type ||
@@ -1391,25 +1428,39 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
         cleanSpecs.engine ||
         (cleanSpecs.battery_kwh ? `${cleanSpecs.battery_kwh} kWh` : '') ||
         (cleanSpecs.engine_power ? `${cleanSpecs.engine_power} HP` : '') ||
-        engineVolume
+        ''
     );
-    horsepower = Number(cleanSpecs.horsepower || cleanSpecs.engine_power || cleanSpecs.power_kw || horsepower);
-    drivetrain = String(cleanSpecs.drivetrain || cleanSpecs.axle_config || (catSlug ? drivetrain : 'FWD'));
+    horsepower = Number(cleanSpecs.horsepower || cleanSpecs.engine_power || cleanSpecs.power_kw || 0);
+    drivetrain = String(cleanSpecs.drivetrain || cleanSpecs.axle_config || '');
   }
 
   let nextInspectionJson = String(existing.inspection_json || '{}');
   if (body.inspection && typeof body.inspection === 'object') {
-    nextInspectionJson = JSON.stringify(sanitizeInspectionData(body.inspection));
+    nextInspectionJson = JSON.stringify(
+      sanitizeInspectionData({
+        ...body.inspection,
+        basic: {
+          ...(body.inspection.basic && typeof body.inspection.basic === 'object' ? body.inspection.basic : {}),
+          city,
+        },
+      })
+    );
   }
 
-  const nextImagesJson = Array.isArray(body.images)
-    ? JSON.stringify(sanitizeImagePaths(body.images))
-    : String(existing.images_json || '[]');
+  let nextImagesJson = String(existing.images_json || '[]');
+  if (Array.isArray(body.images)) {
+    const cleanedImages = sanitizeImagePaths(body.images);
+    if (cleanedImages.length < 1) {
+      res.status(400).json({ error: 'Please provide at least 1 vehicle photo' });
+      return;
+    }
+    nextImagesJson = JSON.stringify(cleanedImages);
+  }
 
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE listings SET
-      title = ?, price_uzs = ?, mileage_km = ?, region = ?, color = ?, condition = ?, owners_count = ?, vin = ?,
+      title = ?, price_uzs = ?, mileage_km = ?, region = ?, city = ?, contact_phone = ?, color = ?, condition = ?, owners_count = ?, vin = ?,
       fuel_type = ?, transmission = ?, body_type = ?, engine_volume = ?, horsepower = ?, drivetrain = ?,
       specs_json = ?, inspection_json = ?, images_json = ?, description_uz = ?, description_ru = ?, status = ?, updated_at = ?
      WHERE id = ?`
@@ -1418,6 +1469,8 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
     Math.round(priceUzs),
     Math.round(mileageKm),
     region,
+    city,
+    contactPhone,
     color,
     condition,
     ownersCount,
@@ -1440,8 +1493,12 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
 
   const updated = db
     .prepare(
-      `SELECT l.*, c.name_uz as category_name_uz, c.name_ru as category_name_ru
-       FROM listings l LEFT JOIN vehicle_categories c ON l.category_id = c.id WHERE l.id = ?`
+      `SELECT l.*, c.name_uz as category_name_uz, c.name_ru as category_name_ru,
+              u.name as seller_name, COALESCE(NULLIF(l.contact_phone, ''), u.phone) as seller_phone, u.account_type as seller_type, u.verified as seller_verified
+       FROM listings l
+       JOIN users u ON l.seller_id = u.id
+       LEFT JOIN vehicle_categories c ON l.category_id = c.id
+       WHERE l.id = ?`
     )
     .get(id) as Record<string, unknown>;
   res.json({ listing: mapListingRow(updated) });
