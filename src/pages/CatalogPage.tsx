@@ -91,7 +91,10 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
     if (filters.sort) params.set('sort', filters.sort);
 
     apiFetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
-      .then((res) => res.json())
+      .then(async (res) => {
+        if (!res.ok) return { listings: [], total: 0 };
+        return await res.json();
+      })
       .then((data) => {
         setListings(data.listings || []);
         setTotal(data.total || 0);
@@ -99,6 +102,7 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
       .catch((err) => {
         if (err.name !== 'AbortError') {
           setListings([]);
+          setTotal(0);
         }
       })
       .finally(() => setLoading(false));

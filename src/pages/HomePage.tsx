@@ -30,7 +30,16 @@ const DEFAULT_FEED_FILTERS: ListingFilters = {
 };
 
 export function HomePage() {
-  const { lang, navigate, categories, brands, selectedRegion, setSelectedRegion, listingsVersion } = useApp();
+  const {
+    lang,
+    navigate,
+    categories,
+    brands,
+    selectedRegion,
+    setSelectedRegion,
+    listingsVersion,
+    sharedBackendMissing,
+  } = useApp();
   const t = useTranslations(lang);
 
   const [filters, setFilters] = useState<ListingFilters>({
@@ -79,7 +88,10 @@ export function HomePage() {
       params.set('limit', '60');
 
       apiFetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
-        .then((res) => res.json())
+        .then(async (res) => {
+          if (!res.ok) return { listings: [], total: 0 };
+          return await res.json();
+        })
         .then((data) => {
           setListings(data.listings || []);
           setTotal(data.total || 0);
@@ -87,6 +99,7 @@ export function HomePage() {
         .catch((err) => {
           if (err.name !== 'AbortError') {
             setListings([]);
+            setTotal(0);
           }
         })
         .finally(() => setLoading(false));
@@ -444,7 +457,20 @@ export function HomePage() {
             ))}
           </div>
         ) : listings.length === 0 ? (
-          activeFilterCount > 0 || filters.q.trim() !== '' || (filters.conditionFilter || 'all') !== 'all' ? (
+          sharedBackendMissing ? (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-2">
+              <h3 className="font-display text-base font-bold text-amber-950">
+                {lang === 'uz'
+                  ? 'Umumiy e’lonlar bazasi ushbu havolaga ulanmagan'
+                  : 'Общая база объявлений не подключена к этому адресу'}
+              </h3>
+              <p className="text-xs sm:text-sm text-amber-900 max-w-md mx-auto">
+                {lang === 'uz'
+                  ? "E'lonlar barcha foydalanuvchilarga ko'rinishi uchun HAOavto ilovasini asosiy server havolasidan oching."
+                  : 'Чтобы объявления были видны всем пользователям, откройте HAOavto по основной ссылке приложения.'}
+              </p>
+            </div>
+          ) : activeFilterCount > 0 || filters.q.trim() !== '' || (filters.conditionFilter || 'all') !== 'all' ? (
             <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-8 text-center space-y-3">
               <h3 className="font-display text-lg font-bold text-[#0F172A]">{t.catalog.emptyTitle}</h3>
               <p className="text-sm text-slate-500 max-w-md mx-auto">{t.catalog.emptyDesc}</p>

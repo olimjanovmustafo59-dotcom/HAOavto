@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CAR_COLORS } from '../constants/uzbekistan';
+import { resolveApiUrl } from '../services/apiClient';
 
 interface VehicleImageProps {
   src?: string;
@@ -27,7 +28,7 @@ export function VehicleImage({
   if (src && !failed) {
     return (
       <img
-        src={src}
+        src={resolveApiUrl(src)}
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}

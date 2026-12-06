@@ -1,37 +1,65 @@
-import { handleLocalFallbackApi } from './localFallbackApi';
-
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
-function resolveUrl(input: string): string {
-  if (API_BASE && input.startsWith('/api/')) {
+let backendUnavailable = false;
+const backendListeners = new Set<(unavailable: boolean) => void>();
+
+function setBackendUnavailable(next: boolean): void {
+  if (backendUnavailable === next) return;
+  backendUnavailable = next;
+  for (const listener of backendListeners) {
+    listener(next);
+  }
+}
+
+export function isSharedBackendUnavailable(): boolean {
+  return backendUnavailable;
+}
+
+export function subscribeBackendStatus(listener: (unavailable: boolean) => void): () => void {
+  backendListeners.add(listener);
+  return () => {
+    backendListeners.delete(listener);
+  };
+}
+
+export function resolveApiUrl(input: string): string {
+  if (API_BASE && (input.startsWith('/api/') || input.startsWith('/uploads/'))) {
     return `${API_BASE}${input}`;
   }
   return input;
 }
 
 /**
- * Shared server API client:
- * Always uses the shared Express/SQLite server when available so accounts,
- * uploaded photos, and published listings are shared across all users and devices.
- * Only falls back to localFallbackApi when deployed on a static host without a backend (non-JSON 404/405).
+ * Shared marketplace API client.
+ * Always connects to the shared backend database so every registered user and
+ * every published vehicle listing is immediately visible across all devices.
+ * Never silently falls back to browser-only localStorage.
  */
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
-  const url = resolveUrl(input);
+  const url = resolveApiUrl(input);
 
-  try {
-    const res = await fetch(url, init);
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      return res;
-    }
-    if ((res.status === 404 || res.status === 405) && !contentType.includes('application/json')) {
-      return await handleLocalFallbackApi(input, init);
-    }
+  const res = await fetch(url, init);
+  const contentType = res.headers.get('content-type') || '';
+
+  if (contentType.includes('application/json')) {
+    setBackendUnavailable(false);
     return res;
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw err;
-    }
-    throw err;
   }
+
+  // Static frontend host with no backend attached (e.g., 404/405 HTML page for /api/*)
+  if ((res.status === 404 || res.status === 405) && input.startsWith('/api/')) {
+    setBackendUnavailable(true);
+    return new Response(
+      JSON.stringify({
+        error: 'Shared marketplace server is not reachable on this host.',
+        code: 'BACKEND_UNAVAILABLE',
+      }),
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
+  return res;
 }

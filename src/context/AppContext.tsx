@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { Brand, CategorySpec, Language, PageRoute, User, VehicleCategory } from '../types';
-import { apiFetch } from '../services/apiClient';
+import {
+  apiFetch,
+  isSharedBackendUnavailable,
+  resolveApiUrl,
+  subscribeBackendStatus,
+} from '../services/apiClient';
 
 interface AppContextValue {
   lang: Language;
@@ -33,6 +38,7 @@ interface AppContextValue {
   setAuthModalMode: (mode: 'login' | 'register') => void;
   listingsVersion: number;
   bumpListingsVersion: () => void;
+  sharedBackendMissing: boolean;
 }
 
 const STORAGE_KEYS = {
@@ -90,6 +96,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [listingsVersion, setListingsVersion] = useState(0);
+  const [sharedBackendMissing, setSharedBackendMissing] = useState<boolean>(() => isSharedBackendUnavailable());
+
+  useEffect(() => {
+    return subscribeBackendStatus(setSharedBackendMissing);
+  }, []);
 
   const bumpListingsVersion = useCallback(() => {
     setListingsVersion((v) => v + 1);
@@ -157,12 +168,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshCatalogMeta();
   }, [refreshCatalogMeta, lang]);
 
+  // Real-time Server-Sent Events subscription so any published/updated/deleted listing
+  // becomes visible immediately across all users and devices without manual reload.
   useEffect(() => {
+    if (sharedBackendMissing || typeof EventSource === 'undefined') return;
+
+    let es: EventSource | null = null;
+    let fallbackInterval: ReturnType<typeof setInterval> | null = null;
+    let sseOpen = false;
+
+    try {
+      es = new EventSource(resolveApiUrl('/api/listings/stream'));
+      es.onopen = () => {
+        sseOpen = true;
+        if (fallbackInterval) {
+          clearInterval(fallbackInterval);
+          fallbackInterval = null;
+        }
+      };
+      es.onmessage = () => {
+        refreshCatalogMeta();
+        bumpListingsVersion();
+      };
+      es.onerror = () => {
+        sseOpen = false;
+        if (!fallbackInterval) {
+          fallbackInterval = setInterval(() => {
+            if (document.visibilityState !== 'hidden') {
+              refreshCatalogMeta();
+              bumpListingsVersion();
+            }
+          }, 15000);
+        }
+      };
+    } catch {
+      // EventSource unsupported or blocked
+    }
+
     let lastSync = Date.now();
     const syncIfStale = () => {
       if (document.visibilityState === 'hidden') return;
       const now = Date.now();
-      if (now - lastSync > 8000) {
+      if (!sseOpen || now - lastSync > 2000) {
         lastSync = now;
         refreshCatalogMeta();
         bumpListingsVersion();
@@ -171,10 +218,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('focus', syncIfStale);
     document.addEventListener('visibilitychange', syncIfStale);
     return () => {
+      es?.close();
+      if (fallbackInterval) clearInterval(fallbackInterval);
       window.removeEventListener('focus', syncIfStale);
       document.removeEventListener('visibilitychange', syncIfStale);
     };
-  }, [refreshCatalogMeta, bumpListingsVersion]);
+  }, [refreshCatalogMeta, bumpListingsVersion, sharedBackendMissing]);
 
   // Revalidate saved session cleanly on startup
   useEffect(() => {
@@ -316,6 +365,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthModalMode,
         listingsVersion,
         bumpListingsVersion,
+        sharedBackendMissing,
       }}
     >
       {children}

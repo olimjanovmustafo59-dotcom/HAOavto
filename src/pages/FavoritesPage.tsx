@@ -7,7 +7,7 @@ import { ListingCard } from '../components/ListingCard';
 import { apiFetch } from '../services/apiClient';
 
 export function FavoritesPage() {
-  const { lang, favoriteIds, compareIds, navigate } = useApp();
+  const { lang, favoriteIds, compareIds, navigate, listingsVersion } = useApp();
   const t = useTranslations(lang);
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(false);
@@ -31,7 +31,7 @@ export function FavoritesPage() {
         setListings(ordered);
       })
       .finally(() => setLoading(false));
-  }, [favoriteIds]);
+  }, [favoriteIds, listingsVersion]);
 
   return (
     <div className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 pb-24">

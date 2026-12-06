@@ -47,6 +47,11 @@ function localizeAuthError(rawError: string, status: number, lang: 'uz' | 'ru'):
       ? "Iltimos, barcha majburiy maydonlarni to'ldiring"
       : 'Пожалуйста, заполните все обязательные поля';
   }
+  if (status === 503 || lower.includes('not reachable on this host') || lower.includes('shared marketplace server')) {
+    return lang === 'uz'
+      ? "Ushbu havolada umumiy server ulanmagan. Iltimos, asosiy HAOavto ilovasi orqali kiring."
+      : 'На этом адресе не подключён общий сервер. Пожалуйста, откройте основное приложение HAOavto.';
+  }
   if (status >= 500 || lower.includes('internal server error')) {
     return lang === 'uz'
       ? "Serverda vaqtinchalik xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring."

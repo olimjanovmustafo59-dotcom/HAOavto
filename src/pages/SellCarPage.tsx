@@ -17,7 +17,7 @@ import { formatUzs, useTranslations } from '../i18n/translations';
 import { UZBEKISTAN_REGIONS, YEARS_LIST } from '../constants/uzbekistan';
 import { BrandDropdown, ModelDropdown } from '../components/BrandModelSelector';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { apiFetch } from '../services/apiClient';
+import { apiFetch, resolveApiUrl } from '../services/apiClient';
 
 const SIMPLIFIED_OPTIONAL_SPEC_KEYS: Record<string, string[]> = {
   passenger: ['fuel_type', 'transmission'],
@@ -154,11 +154,25 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: { urls?: string[]; error?: string; code?: string } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
-        setError(data.error || 'Upload failed');
+        if (res.status === 503 || data.code === 'BACKEND_UNAVAILABLE') {
+          setError(
+            lang === 'uz'
+              ? "Ushbu havolada umumiy server ulanmagan. Rasmlar faqat asosiy HAOavto ilovasida yuklanadi."
+              : 'Общий сервер недоступен на этом адресе. Загрузка фото работает только в основном приложении HAOavto.'
+          );
+        } else {
+          setError(data.error || (lang === 'uz' ? 'Rasm yuklashda xatolik yuz berdi' : 'Ошибка при загрузке фото'));
+        }
       } else if (Array.isArray(data.urls)) {
-        setImages((prev) => [...prev, ...data.urls].slice(0, 8));
+        setImages((prev) => [...prev, ...data.urls!].slice(0, 8));
       }
     } catch {
       setError(lang === 'uz' ? 'Rasm yuklashda xatolik yuz berdi' : 'Ошибка при загрузке фото');
@@ -303,15 +317,29 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || (lang === 'uz' ? "Saqlashda xatolik yuz berdi" : 'Ошибка при сохранении'));
+      const rawText = await res.text();
+      let data: { listing?: Listing; error?: string; code?: string } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+      if (!res.ok || !data.listing) {
+        if (res.status === 503 || data.code === 'BACKEND_UNAVAILABLE') {
+          setError(
+            lang === 'uz'
+              ? "Ushbu havolada umumiy server ulanmagan. E'lon barcha foydalanuvchilarga ko'rinishi uchun asosiy HAOavto ilovasidan foydalaning."
+              : 'На этом адресе не подключён общий сервер. Используйте основное приложение HAOavto, чтобы объявление видели все.'
+          );
+        } else {
+          setError(data.error || (lang === 'uz' ? "Saqlashda xatolik yuz berdi" : 'Ошибка при сохранении'));
+        }
         return;
       }
 
       await refreshCatalogMeta();
       bumpListingsVersion();
-      setPublishedId(data.listing?.id || editListing?.id || null);
+      setPublishedId(data.listing.id || editListing?.id || null);
     } catch {
       setError(lang === 'uz' ? "Tarmoq xatosi. Qayta urinib ko'ring." : 'Ошибка сети. Попробуйте еще раз.');
     } finally {
@@ -661,7 +689,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
                   key={`${url}-${idx}`}
                   className="relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 group"
                 >
-                  <img src={url} alt={`Vehicle ${idx + 1}`} className="w-full h-full object-cover" />
+                  <img src={resolveApiUrl(url)} alt={`Vehicle ${idx + 1}`} className="w-full h-full object-cover" />
                   {idx === 0 && (
                     <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
                       {t.sell.mainPhotoBadge}

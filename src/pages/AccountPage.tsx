@@ -39,6 +39,7 @@ export function AccountPage({
     setAuthModalOpen,
     setAuthModalMode,
     bumpListingsVersion,
+    listingsVersion,
   } = useApp();
   const t = useTranslations(lang);
 
@@ -95,7 +96,7 @@ export function AccountPage({
 
   useEffect(() => {
     loadAccountData();
-  }, [token]);
+  }, [token, listingsVersion]);
 
   // Guest Mobile Profile / Messages Hub
   if (!token || !user) {

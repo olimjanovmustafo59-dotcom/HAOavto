@@ -29,7 +29,7 @@ import {
 import { VehicleImage } from '../components/VehicleImage';
 import { ListingCard } from '../components/ListingCard';
 import { BodyDiagram } from '../components/BodyDiagram';
-import { apiFetch } from '../services/apiClient';
+import { apiFetch, resolveApiUrl } from '../services/apiClient';
 
 export function CarDetailPage({ id }: { id: number }) {
   const {
@@ -744,7 +744,7 @@ export function CarDetailPage({ id }: { id: number }) {
                     </h3>
                     {insp.media.video_url.startsWith('/uploads/') || /\.(mp4|webm)$/i.test(insp.media.video_url) ? (
                       <video controls className="w-full rounded-xl border border-slate-200 bg-black max-h-80">
-                        <source src={insp.media.video_url} />
+                        <source src={resolveApiUrl(insp.media.video_url)} />
                       </video>
                     ) : (
                       <a

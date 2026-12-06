@@ -31,8 +31,65 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+const sseClients = new Set<Response>();
+
+function broadcastListingEvent(type: 'created' | 'updated' | 'deleted', listingId?: number): void {
+  const payload = `data: ${JSON.stringify({ type, listingId: listingId ?? null, ts: Date.now() })}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(payload);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+function getAllowedOrigins(): Set<string> {
+  const allowed = new Set<string>([
+    `http://localhost:${PORT}`,
+    `http://127.0.0.1:${PORT}`,
+  ]);
+  const appUrl = (process.env.APP_URL || '').trim();
+  if (appUrl && !appUrl.startsWith('MY_')) {
+    try {
+      allowed.add(new URL(appUrl).origin);
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+  const extra = (process.env.CORS_ORIGINS || '').split(',');
+  for (const raw of extra) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    try {
+      allowed.add(new URL(trimmed).origin);
+    } catch {
+      // ignore malformed origin
+    }
+  }
+  return allowed;
+}
+
+const ALLOWED_ORIGINS = getAllowedOrigins();
+
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const reqOrigin = req.headers.origin;
+  const hostHeader = req.headers['x-forwarded-host'] || req.headers.host;
+  const sameHost =
+    typeof reqOrigin === 'string' &&
+    typeof hostHeader === 'string' &&
+    (() => {
+      try {
+        return new URL(reqOrigin).host === hostHeader.split(',')[0].trim();
+      } catch {
+        return false;
+      }
+    })();
+
+  if (typeof reqOrigin === 'string' && (sameHost || ALLOWED_ORIGINS.has(reqOrigin))) {
+    res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.setHeader('Cache-Control', 'no-store');
@@ -917,7 +974,9 @@ app.get('/api/listings', (req: Request, res: Response) => {
   if (conditionFilter === 'new') {
     conditions.push("(l.condition = 'new' OR l.mileage_km <= 500)");
   } else if (conditionFilter === 'used') {
-    conditions.push("l.condition != 'new' AND l.mileage_km > 0");
+    conditions.push(
+      "l.condition != 'new' AND (l.mileage_km > 0 OR (l.category_slug = 'special' AND CAST(COALESCE(json_extract(l.specs_json, '$.working_hours'), 0) AS REAL) > 0))"
+    );
   }
 
   if (typeof q === 'string' && q.trim()) {
@@ -1023,25 +1082,25 @@ app.get('/api/listings', (req: Request, res: Response) => {
     }
   }
 
-  let orderBy = 'l.is_premium DESC, l.created_at DESC';
+  let orderBy = 'l.is_premium DESC, l.created_at DESC, l.id DESC';
   switch (sort) {
     case 'price_asc':
-      orderBy = 'l.price_uzs ASC';
+      orderBy = 'l.price_uzs ASC, l.id DESC';
       break;
     case 'price_desc':
-      orderBy = 'l.price_uzs DESC';
+      orderBy = 'l.price_uzs DESC, l.id DESC';
       break;
     case 'year_desc':
-      orderBy = 'l.year DESC, l.created_at DESC';
+      orderBy = 'l.year DESC, l.created_at DESC, l.id DESC';
       break;
     case 'mileage_asc':
-      orderBy = 'l.mileage_km ASC';
+      orderBy = 'l.mileage_km ASC, l.id DESC';
       break;
     case 'newest':
-      orderBy = 'l.created_at DESC';
+      orderBy = 'l.created_at DESC, l.id DESC';
       break;
     default:
-      orderBy = 'l.is_premium DESC, l.created_at DESC';
+      orderBy = 'l.is_premium DESC, l.created_at DESC, l.id DESC';
   }
 
   const lim = Math.min(Math.max(Number(limit) || 40, 1), 100);
@@ -1068,6 +1127,30 @@ app.get('/api/listings', (req: Request, res: Response) => {
   res.json({
     total: totalRow.total,
     listings: rows.map(mapListingRow),
+  });
+});
+
+app.get('/api/listings/stream', (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders();
+  res.write(': connected\n\n');
+
+  sseClients.add(res);
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(keepAlive);
+      sseClients.delete(res);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    sseClients.delete(res);
   });
 });
 
@@ -1335,7 +1418,9 @@ app.post('/api/listings', authenticateToken, (req: AuthedRequest, res: Response)
        WHERE l.id = ?`
     )
     .get(Number(result.lastInsertRowid)) as Record<string, unknown>;
-  res.status(201).json({ listing: mapListingRow(created) });
+  const mapped = mapListingRow(created);
+  broadcastListingEvent('created', Number(result.lastInsertRowid));
+  res.status(201).json({ listing: mapped });
 });
 
 app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Response) => {
@@ -1500,6 +1585,7 @@ app.patch('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Resp
        WHERE l.id = ?`
     )
     .get(id) as Record<string, unknown>;
+  broadcastListingEvent('updated', id);
   res.json({ listing: mapListingRow(updated) });
 });
 
@@ -1519,6 +1605,7 @@ app.delete('/api/listings/:id', authenticateToken, (req: AuthedRequest, res: Res
     return;
   }
   db.prepare('DELETE FROM listings WHERE id = ?').run(id);
+  broadcastListingEvent('deleted', id);
   res.json({ ok: true });
 });
 
@@ -1864,6 +1951,7 @@ app.patch('/api/admin/listings/:id', authenticateToken, requireAdmin, (req: Auth
   }
 
   const updated = db.prepare('SELECT * FROM listings WHERE id = ?').get(id) as Record<string, unknown>;
+  broadcastListingEvent('updated', id);
   res.json({ listing: mapListingRow(updated) });
 });
 
@@ -1959,6 +2047,7 @@ app.delete('/api/admin/categories/:id', authenticateToken, requireAdmin, (req: A
     db.prepare('DELETE FROM vehicle_categories WHERE id = ?').run(id);
   });
   tx();
+  broadcastListingEvent('deleted');
   res.json({ ok: true });
 });
 
@@ -2022,6 +2111,7 @@ app.patch('/api/admin/brands/:id', authenticateToken, requireAdmin, (req: Authed
       }
     });
     tx();
+    broadcastListingEvent('updated');
     res.json({ id, category_id: categoryId, name, country, popular });
   } catch {
     res.status(409).json({ error: 'Brand name already exists in this category' });
@@ -2099,6 +2189,7 @@ app.patch('/api/admin/models/:id', authenticateToken, requireAdmin, (req: Authed
       }
     });
     tx();
+    broadcastListingEvent('updated');
     res.json({ id, brand_id: nextBrandId, name, body_type: bodyType });
   } catch {
     res.status(409).json({ error: 'Model already exists for this brand' });
@@ -2234,6 +2325,18 @@ app.delete('/api/admin/specifications/:id', authenticateToken, requireAdmin, (re
 });
 
 app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof multer.MulterError) {
+    const msg =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Uploaded file exceeds the maximum allowed size'
+        : err.code === 'LIMIT_FILE_COUNT'
+          ? 'Maximum 8 photos can be uploaded at once'
+          : err.message;
+    if (!res.headersSent) {
+      res.status(400).json({ error: msg });
+    }
+    return;
+  }
   console.error('API Error:', err);
   if (!res.headersSent) {
     res.status(500).json({ error: 'Internal server error' });
