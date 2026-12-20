@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
-import { Listing, ListingFilters } from '../types';
+import { ListingFilters } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
 import {
@@ -11,7 +11,7 @@ import {
 import { ListingCard } from '../components/ListingCard';
 import { BrandDropdown, CategoryDropdown, ModelDropdown } from '../components/BrandModelSelector';
 import { DynamicSpecFields } from '../components/DynamicSpecFields';
-import { apiFetch } from '../services/apiClient';
+import { filterAndSortListings } from '../services/firebaseMarketplace';
 
 const DEFAULT_FILTERS: ListingFilters = {
   category: '',
@@ -40,9 +40,10 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
     specifications,
     compareIds,
     navigate,
-    listingsVersion,
-    refreshCatalogMeta,
-    sharedBackendMissing,
+    approvedListings,
+    listingsLoading,
+    listingsError,
+    retryListingsSubscription,
   } = useApp();
   const t = useTranslations(lang);
 
@@ -51,11 +52,6 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
     ...initialFilters,
     specs: initialFilters?.specs || {},
   });
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [retryNonce, setRetryNonce] = useState(0);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
@@ -76,74 +72,13 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
     return specifications.filter((s) => s.category_id === activeCategoryObj.id);
   }, [specifications, activeCategoryObj]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setFetchError(null);
-    const params = new URLSearchParams();
-    if (filters.category) params.set('category', filters.category);
-    if (filters.q.trim()) params.set('q', filters.q.trim());
-    if (filters.brand) params.set('brand', filters.brand);
-    if (filters.model) params.set('model', filters.model);
-    if (filters.minPrice) params.set('minPrice', filters.minPrice);
-    if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
-    if (filters.minYear) params.set('minYear', filters.minYear);
-    if (filters.maxYear) params.set('maxYear', filters.maxYear);
-    if (filters.maxMileage) params.set('maxMileage', filters.maxMileage);
-    if (filters.region) params.set('region', filters.region);
-    if (filters.fuelType) params.set('fuelType', filters.fuelType);
-    if (filters.transmission) params.set('transmission', filters.transmission);
-    if (filters.bodyType) params.set('bodyType', filters.bodyType);
-    if (filters.color) params.set('color', filters.color);
-    const nonEmptySpecs = Object.fromEntries(
-      Object.entries(filters.specs).filter(([, val]) => String(val).trim() !== '')
-    );
-    if (Object.keys(nonEmptySpecs).length > 0) {
-      params.set('specs', JSON.stringify(nonEmptySpecs));
-    }
-    if (filters.sort) params.set('sort', filters.sort);
-
-    apiFetch(`/api/listings?${params.toString()}`, { signal: controller.signal })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          const msg =
-            typeof data?.error === 'string' && data.error
-              ? data.error
-              : lang === 'uz'
-                ? "Ma'lumotlar bazasidan e'lonlarni yuklashda xatolik yuz berdi."
-                : 'Ошибка загрузки объявлений из базы данных.';
-          throw new Error(msg);
-        }
-        return data;
-      })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setListings(data.listings || []);
-        setTotal(data.total || 0);
-        setFetchError(null);
-      })
-      .catch((err) => {
-        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
-          setListings([]);
-          setTotal(0);
-          setFetchError(
-            err instanceof Error && err.message
-              ? err.message
-              : lang === 'uz'
-                ? "Server yoki ma'lumotlar bazasiga ulanib bo'lmadi."
-                : 'Не удалось подключиться к серверу или базе данных.'
-          );
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [filters, listingsVersion, retryNonce, lang]);
+  const listings = useMemo(
+    () => filterAndSortListings(approvedListings, filters),
+    [approvedListings, filters]
+  );
+  const total = listings.length;
+  const loading = listingsLoading;
+  const fetchError = listingsError;
 
   const updateFilter = <K extends keyof ListingFilters>(key: K, value: ListingFilters[K]) => {
     setFilters((prev) => ({
@@ -434,29 +369,6 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
                 <div key={n} className="h-80 bg-slate-200/70 rounded-xl animate-pulse" />
               ))}
             </div>
-          ) : sharedBackendMissing ? (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-8 text-center space-y-3">
-              <h3 className="font-display text-lg font-bold text-amber-950">
-                {lang === 'uz'
-                  ? 'Umumiy e’lonlar bazasi ushbu havolaga ulanmagan'
-                  : 'Общая база объявлений не подключена к этому адресу'}
-              </h3>
-              <p className="text-sm text-amber-900 max-w-md mx-auto">
-                {lang === 'uz'
-                  ? "E'lonlar barcha foydalanuvchilarga ko'rinishi uchun HAOavto ilovasini asosiy server havolasidan oching."
-                  : 'Чтобы объявления были видны всем пользователям, откройте HAOavto по основной ссылке приложения.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  refreshCatalogMeta();
-                  setRetryNonce((n) => n + 1);
-                }}
-                className="px-5 py-2.5 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-xl cursor-pointer"
-              >
-                {lang === 'uz' ? 'Qayta tekshirish' : 'Проверить снова'}
-              </button>
-            </div>
           ) : fetchError ? (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-8 text-center space-y-3">
               <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
@@ -468,10 +380,7 @@ export function CatalogPage({ initialFilters }: { initialFilters?: Partial<Listi
               <p className="text-sm text-red-800 max-w-md mx-auto">{fetchError}</p>
               <button
                 type="button"
-                onClick={() => {
-                  refreshCatalogMeta();
-                  setRetryNonce((n) => n + 1);
-                }}
+                onClick={retryListingsSubscription}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />

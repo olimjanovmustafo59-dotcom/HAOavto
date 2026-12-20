@@ -4,7 +4,7 @@ import { CategorySpec, Listing } from '../types';
 import { useApp } from '../context/AppContext';
 import { formatKm, formatSpecValue, formatUzs, useTranslations } from '../i18n/translations';
 import { VehicleImage } from '../components/VehicleImage';
-import { apiFetch } from '../services/apiClient';
+import { fetchListingsByIds } from '../services/firebaseMarketplace';
 
 export function ComparePage() {
   const { lang, categories, specifications, compareIds, toggleCompare, navigate } = useApp();
@@ -17,16 +17,23 @@ export function ComparePage() {
       setVehicles([]);
       return;
     }
+    let cancelled = false;
     setLoading(true);
-    Promise.all(
-      compareIds.map((id) =>
-        apiFetch(`/api/listings/${id}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d) => d?.listing || null)
-      )
-    )
-      .then((res) => setVehicles(res.filter((x): x is Listing => Boolean(x))))
-      .finally(() => setLoading(false));
+    fetchListingsByIds(compareIds)
+      .then((res) => {
+        if (cancelled) return;
+        const byId = new Map(res.map((x) => [x.id, x]));
+        setVehicles(compareIds.map((id) => byId.get(id)).filter((x): x is Listing => Boolean(x)));
+      })
+      .catch(() => {
+        if (!cancelled) setVehicles([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [compareIds]);
 
   const minPrice = vehicles.length > 0 ? Math.min(...vehicles.map((v) => v.price_uzs)) : 0;

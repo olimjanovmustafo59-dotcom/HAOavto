@@ -31,14 +31,16 @@ import {
 import { VehicleImage } from '../components/VehicleImage';
 import { ListingCard } from '../components/ListingCard';
 import { BodyDiagram } from '../components/BodyDiagram';
-import { apiFetch, resolveApiUrl } from '../services/apiClient';
+import { fetchListingById, sendMessage } from '../services/firebaseMarketplace';
+import { formatFirestoreErrorMessage } from '../firebase';
 
-export function CarDetailPage({ id }: { id: number }) {
+export function CarDetailPage({ id }: { id: string }) {
   const {
     lang,
     navigate,
-    token,
+    firebaseUser,
     user,
+    approvedListings,
     categories,
     specifications,
     favoriteIds,
@@ -65,7 +67,7 @@ export function CarDetailPage({ id }: { id: number }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
     setLoading(true);
     setFetchError(null);
     setActivePhotoIndex(0);
@@ -73,64 +75,41 @@ export function CarDetailPage({ id }: { id: number }) {
     setMessageSent(false);
     setMessageError('');
 
-    apiFetch(`/api/listings/${id}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (res.status === 404) {
-          return { notFound: true as const };
-        }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          const msg =
-            typeof data?.error === 'string' && data.error
-              ? data.error
-              : lang === 'uz'
-                ? "E'lon ma'lumotlarini yuklashda xatolik yuz berdi."
-                : 'Ошибка при загрузке объявления.';
-          throw new Error(msg);
-        }
-        return data;
-      })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        if ('notFound' in data && data.notFound) {
+    fetchListingById(id)
+      .then((found) => {
+        if (cancelled) return;
+        if (!found) {
           setListing(null);
           setSimilar([]);
           setFetchError(null);
-        } else if (data?.listing) {
-          setListing(data.listing);
-          setSimilar(data.similar || []);
-          setFetchError(null);
-          recordViewed(data.listing.id);
-          document.title = `${data.listing.title} — ${formatUzs(data.listing.price_uzs, lang)} | HAOavto`;
         } else {
-          setListing(null);
-          setSimilar([]);
+          setListing(found);
+          const sim = approvedListings
+            .filter((item) => item.id !== found.id && item.category_slug === found.category_slug)
+            .slice(0, 3);
+          setSimilar(sim);
+          setFetchError(null);
+          recordViewed(found.id);
+          document.title = `${found.title} — ${formatUzs(found.price_uzs, lang)} | HAOavto`;
         }
       })
       .catch((err) => {
-        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+        if (!cancelled) {
           setListing(null);
           setSimilar([]);
-          setFetchError(
-            err instanceof Error && err.message
-              ? err.message
-              : lang === 'uz'
-                ? "Server yoki ma'lumotlar bazasiga ulanib bo'lmadi."
-                : 'Не удалось подключиться к серверу или базе данных.'
-          );
+          setFetchError(formatFirestoreErrorMessage(err, lang));
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
+        if (!cancelled) {
           setLoading(false);
         }
       });
 
-    return () => controller.abort();
-  }, [id, token, lang, recordViewed, retryNonce]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, approvedListings, lang, recordViewed, retryNonce]);
 
   if (loading) {
     return (
@@ -195,7 +174,7 @@ export function CarDetailPage({ id }: { id: number }) {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) {
+    if (!firebaseUser || !user) {
       setAuthModalMode('login');
       setAuthModalOpen(true);
       return;
@@ -203,23 +182,18 @@ export function CarDetailPage({ id }: { id: number }) {
     setMessageError('');
     setSendingMsg(true);
     try {
-      const res = await apiFetch('/api/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ listingId: listing.id, body: messageText }),
+      await sendMessage({
+        listingId: listing.id,
+        listingTitle: listing.title,
+        sender: user,
+        receiverUid: listing.seller_id,
+        receiverName: listing.seller_name || 'Seller',
+        body: messageText,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setMessageError(data.error || 'Failed to send message');
-      } else {
-        setMessageSent(true);
-        setMessageText('');
-      }
-    } catch {
-      setMessageError('Network error');
+      setMessageSent(true);
+      setMessageText('');
+    } catch (err) {
+      setMessageError(formatFirestoreErrorMessage(err, lang));
     } finally {
       setSendingMsg(false);
     }
@@ -823,7 +797,7 @@ export function CarDetailPage({ id }: { id: number }) {
                     </h3>
                     {insp.media.video_url.startsWith('/uploads/') || /\.(mp4|webm)$/i.test(insp.media.video_url) ? (
                       <video controls className="w-full rounded-xl border border-slate-200 bg-black max-h-80">
-                        <source src={resolveApiUrl(insp.media.video_url)} />
+                        <source src={insp.media.video_url} />
                       </video>
                     ) : (
                       <a
@@ -925,7 +899,7 @@ export function CarDetailPage({ id }: { id: number }) {
                     className="w-full py-2.5 px-4 bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
                     <Send className="w-4 h-4" />
-                    <span>{token ? t.detail.sendMessage : t.detail.signInToMessage}</span>
+                    <span>{firebaseUser ? t.detail.sendMessage : t.detail.signInToMessage}</span>
                   </button>
                 </form>
               )}

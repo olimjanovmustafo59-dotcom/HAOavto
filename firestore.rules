@@ -1,0 +1,363 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4 Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerifiedEmail() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'olimjanovmustafo59@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isValidOptionalInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+    function isNotBanned() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.banned == 0;
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+    function isValidUser(data) {
+      return data.keys().hasAll([
+               'uid', 'name', 'email', 'phone', 'telegram', 'role',
+               'account_type', 'region', 'verified', 'banned', 'createdAt', 'updatedAt'
+             ])
+             && data.keys().hasOnly([
+               'uid', 'name', 'email', 'phone', 'telegram', 'role',
+               'account_type', 'region', 'verified', 'banned', 'createdAt', 'updatedAt'
+             ])
+             && isValidId(data.uid)
+             && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+             && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+             && data.phone is string && data.phone.size() <= 32
+             && data.telegram is string && data.telegram.size() <= 40
+             && data.role is string && data.role in ['user', 'admin']
+             && data.account_type is string && data.account_type in ['private', 'dealer']
+             && data.region is string && data.region.size() >= 1 && data.region.size() <= 80
+             && data.verified is int && data.verified in [0, 1]
+             && data.banned is int && data.banned in [0, 1]
+             && data.createdAt is timestamp
+             && data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+               'sellerUid', 'category_id', 'category_slug', 'title', 'brand', 'model',
+               'year', 'price_uzs', 'mileage_km', 'region', 'city', 'contact_phone',
+               'condition', 'description_uz', 'images', 'status', 'is_premium',
+               'is_recommended', 'views_count', 'seller_name', 'seller_type',
+               'seller_verified', 'createdAt', 'updatedAt'
+             ])
+             && data.keys().hasOnly([
+               'sellerUid', 'category_id', 'category_slug', 'category_name_uz', 'category_name_ru',
+               'brand_id', 'model_id', 'title', 'brand', 'model', 'year', 'price_uzs', 'mileage_km',
+               'region', 'city', 'contact_phone', 'fuel_type', 'transmission', 'body_type', 'color',
+               'engine_volume', 'horsepower', 'drivetrain', 'condition', 'owners_count', 'vin',
+               'specs', 'inspection', 'description_uz', 'description_ru', 'images', 'status',
+               'is_premium', 'is_recommended', 'views_count', 'seller_name', 'seller_telegram',
+               'seller_type', 'seller_verified', 'seller_region', 'createdAt', 'updatedAt'
+             ])
+             && isValidId(data.sellerUid)
+             && data.category_id is int && data.category_id >= 1 && data.category_id <= 1000
+             && data.category_slug is string && data.category_slug.size() >= 1 && data.category_slug.size() <= 40
+             && data.category_slug.matches('^[a-z0-9_\\-]+$')
+             && isValidOptionalString(data, 'category_name_uz', 80)
+             && isValidOptionalString(data, 'category_name_ru', 80)
+             && isValidOptionalInt(data, 'brand_id', 0, 1000000)
+             && isValidOptionalInt(data, 'model_id', 0, 1000000)
+             && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+             && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60
+             && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+             && data.year is int && data.year >= 1970 && data.year <= 2027
+             && data.price_uzs is int && data.price_uzs >= 1000000 && data.price_uzs <= 100000000000
+             && data.mileage_km is int && data.mileage_km >= 0 && data.mileage_km <= 5000000
+             && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+             && data.city is string && data.city.size() <= 80
+             && data.contact_phone is string && data.contact_phone.size() >= 7 && data.contact_phone.size() <= 32
+             && isValidOptionalString(data, 'fuel_type', 40)
+             && isValidOptionalString(data, 'transmission', 40)
+             && isValidOptionalString(data, 'body_type', 40)
+             && isValidOptionalString(data, 'color', 40)
+             && isValidOptionalString(data, 'engine_volume', 40)
+             && isValidOptionalInt(data, 'horsepower', 0, 5000)
+             && isValidOptionalString(data, 'drivetrain', 40)
+             && data.condition is string && data.condition in ['new', 'excellent', 'good', 'fair', 'not_specified']
+             && isValidOptionalInt(data, 'owners_count', 1, 20)
+             && isValidOptionalString(data, 'vin', 24)
+             && (!('specs' in data) || (data.specs is map && data.specs.size() <= 25))
+             && (!('inspection' in data) || (data.inspection is map && data.inspection.size() <= 12))
+             && data.description_uz is string && data.description_uz.size() >= 10 && data.description_uz.size() <= 3000
+             && isValidOptionalString(data, 'description_ru', 3000)
+             && data.images is list && data.images.size() >= 1 && data.images.size() <= 8
+             && data.images[0] is string && data.images[0].size() >= 8 && data.images[0].size() <= 1000
+             && (data.images[0].matches('^https://.*') || data.images[0].matches('^/src/assets/images/.*'))
+             && data.status is string && data.status in ['pending', 'approved', 'rejected', 'sold']
+             && data.is_premium is int && data.is_premium in [0, 1]
+             && data.is_recommended is int && data.is_recommended in [0, 1]
+             && data.views_count is int && data.views_count >= 0 && data.views_count <= 100000000
+             && data.seller_name is string && data.seller_name.size() >= 1 && data.seller_name.size() <= 80
+             && isValidOptionalString(data, 'seller_telegram', 40)
+             && data.seller_type is string && data.seller_type in ['private', 'dealer']
+             && data.seller_verified is int && data.seller_verified in [0, 1]
+             && isValidOptionalString(data, 'seller_region', 80)
+             && data.createdAt is timestamp
+             && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, listingId) {
+      return data.keys().hasAll(['userId', 'listingId', 'createdAt'])
+             && data.keys().hasOnly(['userId', 'listingId', 'createdAt'])
+             && data.userId == userId
+             && data.listingId == listingId
+             && data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+               'listing_id', 'listing_title', 'senderUid', 'receiverUid',
+               'sender_name', 'receiver_name', 'body', 'is_read', 'createdAt'
+             ])
+             && data.keys().hasOnly([
+               'listing_id', 'listing_title', 'senderUid', 'receiverUid',
+               'sender_name', 'receiver_name', 'body', 'is_read', 'createdAt'
+             ])
+             && isValidId(data.listing_id)
+             && data.listing_title is string && data.listing_title.size() >= 1 && data.listing_title.size() <= 140
+             && isValidId(data.senderUid)
+             && isValidId(data.receiverUid)
+             && data.sender_name is string && data.sender_name.size() >= 1 && data.sender_name.size() <= 80
+             && data.receiver_name is string && data.receiver_name.size() >= 1 && data.receiver_name.size() <= 80
+             && data.body is string && data.body.size() >= 2 && data.body.size() <= 1000
+             && data.is_read is int && data.is_read in [0, 1]
+             && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'senderUid', 'type', 'title_uz', 'title_ru',
+               'body_uz', 'body_ru', 'is_read', 'createdAt'
+             ])
+             && data.keys().hasOnly([
+               'userId', 'senderUid', 'type', 'title_uz', 'title_ru',
+               'body_uz', 'body_ru', 'is_read', 'createdAt'
+             ])
+             && data.userId == userId
+             && isValidId(data.senderUid)
+             && data.type is string && data.type in ['system', 'new_message', 'listing_approved', 'listing_rejected', 'premium_activated']
+             && data.title_uz is string && data.title_uz.size() >= 1 && data.title_uz.size() <= 120
+             && data.title_ru is string && data.title_ru.size() >= 1 && data.title_ru.size() <= 120
+             && data.body_uz is string && data.body_uz.size() >= 1 && data.body_uz.size() <= 500
+             && data.body_ru is string && data.body_ru.size() >= 1 && data.body_ru.size() <= 500
+             && data.is_read is int && data.is_read in [0, 1]
+             && data.createdAt is timestamp;
+    }
+
+    // ==================== ADMINS ALLOWLIST ====================
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ==================== USERS (PII ISOLATED) ====================
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+                    && isVerifiedEmail()
+                    && isValidId(userId)
+                    && isOwner(userId)
+                    && isValidUser(incoming())
+                    && incoming().uid == request.auth.uid
+                    && incoming().email == request.auth.token.email
+                    && incoming().role == 'user'
+                    && incoming().verified == 0
+                    && incoming().banned == 0
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+                    && isVerifiedEmail()
+                    && isValidId(userId)
+                    && isValidUser(incoming())
+                    && incoming().uid == existing().uid
+                    && incoming().email == existing().email
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time
+                    && (
+                      (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'banned', 'updatedAt'])) ||
+                      (isOwner(userId)
+                        && incoming().role == existing().role
+                        && incoming().verified == existing().verified
+                        && incoming().banned == existing().banned
+                        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'telegram', 'region', 'account_type', 'updatedAt']))
+                    );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Private Favorites Subcollection
+      match /favorites/{listingId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(listingId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+
+        allow create: if isSignedIn()
+                      && isVerifiedEmail()
+                      && isValidId(userId)
+                      && isValidId(listingId)
+                      && isOwner(userId)
+                      && isValidFavorite(incoming(), userId, listingId)
+                      && incoming().createdAt == request.time
+                      && exists(/databases/$(database)/documents/listings/$(listingId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(listingId) && isOwner(userId);
+      }
+
+      // Private Notifications Subcollection
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin()) && existing().userId == userId;
+
+        allow create: if isSignedIn()
+                      && isVerifiedEmail()
+                      && isValidId(userId)
+                      && isValidId(notificationId)
+                      && isValidNotification(incoming(), userId)
+                      && incoming().is_read == 0
+                      && incoming().createdAt == request.time
+                      && (
+                        (isOwner(userId) && incoming().senderUid == request.auth.uid && incoming().type == 'system') ||
+                        (incoming().senderUid == request.auth.uid && incoming().type == 'new_message') ||
+                        isAdmin()
+                      );
+
+        allow update: if isSignedIn()
+                      && isVerifiedEmail()
+                      && isValidId(userId)
+                      && isValidId(notificationId)
+                      && isValidNotification(incoming(), userId)
+                      && incoming().userId == existing().userId
+                      && incoming().senderUid == existing().senderUid
+                      && incoming().type == existing().type
+                      && incoming().createdAt == existing().createdAt
+                      && isOwner(userId)
+                      && incoming().diff(existing()).affectedKeys().hasOnly(['is_read']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // ==================== PUBLIC MARKETPLACE LISTINGS ====================
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().status == 'approved' ||
+        (isSignedIn() && (existing().sellerUid == request.auth.uid || isAdmin()))
+      );
+
+      allow list: if existing().status == 'approved' ||
+                     (isSignedIn() && (existing().sellerUid == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn()
+                    && isVerifiedEmail()
+                    && isValidId(listingId)
+                    && isValidListing(incoming())
+                    && incoming().sellerUid == request.auth.uid
+                    && incoming().status == 'approved'
+                    && incoming().is_premium == 0
+                    && incoming().is_recommended == 0
+                    && incoming().views_count == 0
+                    && incoming().seller_verified == 0
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time
+                    && isNotBanned();
+
+      allow update: if isSignedIn()
+                    && isVerifiedEmail()
+                    && isValidId(listingId)
+                    && isValidListing(incoming())
+                    && incoming().sellerUid == existing().sellerUid
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time
+                    && (
+                      (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                        'status', 'is_premium', 'is_recommended', 'seller_verified', 'updatedAt'
+                      ])) ||
+                      (existing().sellerUid == request.auth.uid
+                        && existing().status != 'rejected'
+                        && isNotBanned()
+                        && incoming().is_premium == existing().is_premium
+                        && incoming().is_recommended == existing().is_recommended
+                        && incoming().views_count == existing().views_count
+                        && incoming().seller_verified == existing().seller_verified
+                        && incoming().status in [existing().status, 'sold', 'approved']
+                        && incoming().diff(existing()).affectedKeys().hasOnly([
+                          'title', 'price_uzs', 'mileage_km', 'region', 'city', 'contact_phone',
+                          'color', 'condition', 'owners_count', 'vin', 'fuel_type', 'transmission',
+                          'body_type', 'engine_volume', 'horsepower', 'drivetrain', 'specs',
+                          'inspection', 'description_uz', 'description_ru', 'images', 'status',
+                          'seller_name', 'seller_telegram', 'seller_type', 'seller_region', 'updatedAt'
+                        ]))
+                    );
+
+      allow delete: if isSignedIn() && isValidId(listingId) && (existing().sellerUid == request.auth.uid || isAdmin());
+    }
+
+    // ==================== BUYER-SELLER MESSAGES ====================
+    match /messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (
+        existing().senderUid == request.auth.uid ||
+        existing().receiverUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().senderUid == request.auth.uid ||
+        existing().receiverUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn()
+                    && isVerifiedEmail()
+                    && isValidId(messageId)
+                    && isValidMessage(incoming())
+                    && incoming().senderUid == request.auth.uid
+                    && incoming().receiverUid != request.auth.uid
+                    && incoming().is_read == 0
+                    && incoming().createdAt == request.time
+                    && exists(/databases/$(database)/documents/listings/$(incoming().listing_id));
+
+      allow update: if isSignedIn()
+                    && isVerifiedEmail()
+                    && isValidId(messageId)
+                    && isValidMessage(incoming())
+                    && existing().receiverUid == request.auth.uid
+                    && incoming().senderUid == existing().senderUid
+                    && incoming().receiverUid == existing().receiverUid
+                    && incoming().listing_id == existing().listing_id
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['is_read']);
+
+      allow delete: if isSignedIn() && isValidId(messageId) && (
+        existing().senderUid == request.auth.uid ||
+        existing().receiverUid == request.auth.uid ||
+        isAdmin()
+      );
+    }
+  }
+}

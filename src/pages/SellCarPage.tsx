@@ -17,7 +17,12 @@ import { formatUzs, useTranslations } from '../i18n/translations';
 import { UZBEKISTAN_REGIONS, YEARS_LIST } from '../constants/uzbekistan';
 import { BrandDropdown, ModelDropdown } from '../components/BrandModelSelector';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { apiFetch, resolveApiUrl } from '../services/apiClient';
+import {
+  createListing,
+  updateListingOwner,
+  uploadListingPhoto,
+} from '../services/firebaseMarketplace';
+import { formatFirestoreErrorMessage } from '../firebase';
 
 const SIMPLIFIED_OPTIONAL_SPEC_KEYS: Record<string, string[]> = {
   passenger: ['fuel_type', 'transmission'],
@@ -31,7 +36,7 @@ const SIMPLIFIED_OPTIONAL_SPEC_KEYS: Record<string, string[]> = {
 export function SellCarPage({ editListing }: { editListing?: Listing }) {
   const {
     lang,
-    token,
+    firebaseUser,
     user,
     categories,
     brands,
@@ -39,7 +44,6 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
     navigate,
     setAuthModalOpen,
     setAuthModalMode,
-    refreshCatalogMeta,
     bumpListingsVersion,
   } = useApp();
   const t = useTranslations(lang);
@@ -90,10 +94,11 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
     editListing?.inspection?.accident_history?.accident_status || 'unknown'
   );
 
+  const [imageUrlInput, setImageUrlInput] = useState('');
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [publishedId, setPublishedId] = useState<number | null>(null);
+  const [publishedId, setPublishedId] = useState<string | null>(null);
 
   // Sync user phone / region when user finishes signing in on this screen
   useEffect(() => {
@@ -143,43 +148,61 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files || files.length === 0 || !token) return;
+    if (!files || files.length === 0 || !firebaseUser) return;
     setError('');
     setUploading(true);
     try {
-      const formData = new FormData();
-      Array.from(files).slice(0, 8 - images.length).forEach((f) => formData.append('photos', f));
-      const res = await apiFetch('/api/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-      const rawText = await res.text();
-      let data: { urls?: string[]; error?: string; code?: string } = {};
-      try {
-        data = rawText ? JSON.parse(rawText) : {};
-      } catch {
-        data = {};
+      const selected = Array.from(files).slice(0, 8 - images.length);
+      const uploadedUrls: string[] = [];
+      for (const file of selected) {
+        const url = await uploadListingPhoto(firebaseUser.uid, file);
+        uploadedUrls.push(url);
       }
-      if (!res.ok) {
-        if (res.status === 503 || data.code === 'BACKEND_UNAVAILABLE') {
-          setError(
-            lang === 'uz'
-              ? "Ushbu havolada umumiy server ulanmagan. Rasmlar faqat asosiy HAOavto ilovasida yuklanadi."
-              : 'Общий сервер недоступен на этом адресе. Загрузка фото работает только в основном приложении HAOavto.'
-          );
-        } else {
-          setError(data.error || (lang === 'uz' ? 'Rasm yuklashda xatolik yuz berdi' : 'Ошибка при загрузке фото'));
-        }
-      } else if (Array.isArray(data.urls)) {
-        setImages((prev) => [...prev, ...data.urls!].slice(0, 8));
+      if (uploadedUrls.length > 0) {
+        setImages((prev) => [...prev, ...uploadedUrls].slice(0, 8));
       }
-    } catch {
-      setError(lang === 'uz' ? 'Rasm yuklashda xatolik yuz berdi' : 'Ошибка при загрузке фото');
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      if (code.includes('unauthorized') || code.includes('bucket-not-found') || rawMsg.toLowerCase().includes('storage')) {
+        setError(
+          lang === 'uz'
+            ? "Firebase Storage ruxsatlari yoqilmagan. Firebase Console → Storage bo'limida storage.rules ni yoqing yoki pastga to'g'ridan-to'g'ri rasm havolasini (https://...) kiriting."
+            : 'Firebase Storage ещё не настроен. Включите storage.rules в Firebase Console → Storage или вставьте прямую ссылку на фото (https://...).'
+        );
+      } else if (rawMsg === 'UNSUPPORTED_IMAGE_TYPE') {
+        setError(
+          lang === 'uz'
+            ? 'Faqat JPG, PNG yoki WebP rasmlar qabul qilinadi.'
+            : 'Поддерживаются только изображения JPG, PNG или WebP.'
+        );
+      } else {
+        setError(lang === 'uz' ? 'Rasm yuklashda xatolik yuz berdi' : 'Ошибка при загрузке фото');
+      }
     } finally {
       setUploading(false);
       e.target.value = '';
     }
+  };
+
+  const handleAddImageUrl = () => {
+    const trimmed = imageUrlInput.trim();
+    if (!trimmed) return;
+    if (!trimmed.startsWith('https://')) {
+      setError(
+        lang === 'uz'
+          ? 'Rasm havolasi https:// bilan boshlanishi kerak.'
+          : 'Ссылка на фото должна начинаться с https://.'
+      );
+      return;
+    }
+    if (images.length >= 8) return;
+    setError('');
+    setImages((prev) => [...prev, trimmed].slice(0, 8));
+    setImageUrlInput('');
   };
 
   const handleRemoveImage = (idx: number) => {
@@ -241,7 +264,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) {
+    if (!firebaseUser || !user) {
       setAuthModalMode('login');
       setAuthModalOpen(true);
       return;
@@ -284,9 +307,16 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
         },
       };
 
+      const validCondition =
+        condition === 'new' || condition === 'excellent' || condition === 'good' || condition === 'fair'
+          ? condition
+          : 'not_specified';
+
       const payload = {
-        category_id: activeCategoryObj?.id,
+        category_id: activeCategoryObj?.id || 1,
         category_slug: categorySlug,
+        category_name_uz: activeCategoryObj?.name_uz || '',
+        category_name_ru: activeCategoryObj?.name_ru || '',
         brand_id: brandId || undefined,
         model_id: modelId || undefined,
         brand,
@@ -297,7 +327,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
         region,
         city: city.trim(),
         contact_phone: contactPhone.trim(),
-        condition: condition || 'not_specified',
+        condition: validCondition as Listing['condition'],
         specs: cleanSpecs,
         inspection: nextInspection,
         description_uz: descriptionUz.trim(),
@@ -305,49 +335,23 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
         images,
       };
 
-      const endpoint = editListing ? `/api/listings/${editListing.id}` : '/api/listings';
-      const method = editListing ? 'PATCH' : 'POST';
-
-      const res = await apiFetch(endpoint, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const rawText = await res.text();
-      let data: { listing?: Listing; error?: string; code?: string } = {};
-      try {
-        data = rawText ? JSON.parse(rawText) : {};
-      } catch {
-        data = {};
+      if (editListing) {
+        await updateListingOwner(editListing.id, user, payload);
+        bumpListingsVersion();
+        setPublishedId(editListing.id);
+      } else {
+        const created = await createListing(firebaseUser, user, payload);
+        bumpListingsVersion();
+        setPublishedId(created.id);
       }
-      if (!res.ok || !data.listing) {
-        if (res.status === 503 || data.code === 'BACKEND_UNAVAILABLE') {
-          setError(
-            lang === 'uz'
-              ? "Ushbu havolada umumiy server ulanmagan. E'lon barcha foydalanuvchilarga ko'rinishi uchun asosiy HAOavto ilovasidan foydalaning."
-              : 'На этом адресе не подключён общий сервер. Используйте основное приложение HAOavto, чтобы объявление видели все.'
-          );
-        } else {
-          setError(data.error || (lang === 'uz' ? "Saqlashda xatolik yuz berdi" : 'Ошибка при сохранении'));
-        }
-        return;
-      }
-
-      await refreshCatalogMeta();
-      bumpListingsVersion();
-      setPublishedId(data.listing.id || editListing?.id || null);
-    } catch {
-      setError(lang === 'uz' ? "Tarmoq xatosi. Qayta urinib ko'ring." : 'Ошибка сети. Попробуйте еще раз.');
+    } catch (err) {
+      setError(formatFirestoreErrorMessage(err, lang));
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (!token || !user) {
+  if (!firebaseUser || !user) {
     return (
       <div className="max-w-xl mx-auto px-4 py-12 pb-28">
         <div className="bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 text-center shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
@@ -689,7 +693,7 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
                   key={`${url}-${idx}`}
                   className="relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 group"
                 >
-                  <img src={resolveApiUrl(url)} alt={`Vehicle ${idx + 1}`} className="w-full h-full object-cover" />
+                  <img src={url} alt={`Vehicle ${idx + 1}`} className="w-full h-full object-cover" />
                   {idx === 0 && (
                     <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
                       {t.sell.mainPhotoBadge}
@@ -732,6 +736,29 @@ export function SellCarPage({ editListing }: { editListing?: Listing }) {
                 </label>
               )}
             </div>
+
+            {images.length < 8 && (
+              <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
+                <input
+                  type="url"
+                  value={imageUrlInput}
+                  onChange={(e) => setImageUrlInput(e.target.value)}
+                  placeholder={
+                    lang === 'uz'
+                      ? 'Yoki rasm havolasini kiriting (https://...)'
+                      : 'Или вставьте ссылку на фото (https://...)'
+                  }
+                  className="flex-1 h-10 px-3 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddImageUrl}
+                  className="h-10 px-3.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl cursor-pointer shrink-0"
+                >
+                  {lang === 'uz' ? "Qo'shish" : 'Добавить'}
+                </button>
+              </div>
+            )}
           </section>
 
           {/* 6. Short Description */}

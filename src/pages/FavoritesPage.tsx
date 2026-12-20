@@ -4,7 +4,8 @@ import { Listing } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
 import { ListingCard } from '../components/ListingCard';
-import { apiFetch } from '../services/apiClient';
+import { fetchListingsByIds } from '../services/firebaseMarketplace';
+import { formatFirestoreErrorMessage } from '../firebase';
 
 export function FavoritesPage() {
   const { lang, favoriteIds, compareIds, navigate, listingsVersion } = useApp();
@@ -20,27 +21,12 @@ export function FavoritesPage() {
       setFetchError(null);
       return;
     }
-    const controller = new AbortController();
+    let cancelled = false;
     setLoading(true);
     setFetchError(null);
-    apiFetch(`/api/listings?ids=${favoriteIds.join(',')}`, { signal: controller.signal })
-      .then(async (r) => {
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) {
-          throw new Error(
-            typeof data?.error === 'string' && data.error
-              ? data.error
-              : lang === 'uz'
-                ? "Sevimli e'lonlarni yuklashda xatolik yuz berdi."
-                : 'Ошибка загрузки избранных объявлений.'
-          );
-        }
-        return data;
-      })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        const fetched = (data.listings || []) as Listing[];
-        // Preserve favorite order (newest saved first)
+    fetchListingsByIds(favoriteIds)
+      .then((fetched) => {
+        if (cancelled) return;
         const byId = new Map(fetched.map((item) => [item.id, item]));
         const ordered = [...favoriteIds]
           .reverse()
@@ -50,24 +36,20 @@ export function FavoritesPage() {
         setFetchError(null);
       })
       .catch((err) => {
-        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+        if (!cancelled) {
           setListings([]);
-          setFetchError(
-            err instanceof Error && err.message
-              ? err.message
-              : lang === 'uz'
-                ? "Serverga ulanib bo'lmadi."
-                : 'Не удалось подключиться к серверу.'
-          );
+          setFetchError(formatFirestoreErrorMessage(err, lang));
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
+        if (!cancelled) {
           setLoading(false);
         }
       });
 
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [favoriteIds, listingsVersion, retryNonce, lang]);
 
   return (

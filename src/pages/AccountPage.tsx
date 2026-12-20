@@ -21,7 +21,19 @@ import { formatKm, formatRelativeTime, formatUzs, useTranslations } from '../i18
 import { UZBEKISTAN_REGIONS } from '../constants/uzbekistan';
 import { ListingCard } from '../components/ListingCard';
 import { VehicleImage } from '../components/VehicleImage';
-import { apiFetch } from '../services/apiClient';
+import {
+  deleteListingDoc,
+  fetchFavoriteIds,
+  fetchListingsByIds,
+  fetchMyListings,
+  fetchNotifications,
+  fetchUserMessages,
+  markAllNotificationsRead,
+  sendMessage,
+  updateListingOwner,
+  updateUserProfile,
+} from '../services/firebaseMarketplace';
+import { formatFirestoreErrorMessage } from '../firebase';
 
 export function AccountPage({
   initialTab = 'profile',
@@ -31,8 +43,8 @@ export function AccountPage({
   const {
     lang,
     setLang,
+    firebaseUser,
     user,
-    token,
     logoutSession,
     refreshUser,
     navigate,
@@ -79,45 +91,31 @@ export function AccountPage({
   }, [user]);
 
   const loadAccountData = async () => {
-    if (!token) return;
+    if (!firebaseUser) return;
     setAccountError(null);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-      const responses = await Promise.all([
-        apiFetch('/api/my/listings', { headers }),
-        apiFetch('/api/favorites', { headers }),
-        apiFetch('/api/messages', { headers }),
-        apiFetch('/api/notifications', { headers }),
+      const [myList, favIds, msgList, notifList] = await Promise.all([
+        fetchMyListings(firebaseUser.uid),
+        fetchFavoriteIds(firebaseUser.uid),
+        fetchUserMessages(firebaseUser.uid),
+        fetchNotifications(firebaseUser.uid),
       ]);
-      if (responses.some((r) => !r.ok)) {
-        throw new Error(
-          lang === 'uz'
-            ? "Hisob ma'lumotlarini serverdan yuklashda xatolik yuz berdi."
-            : 'Ошибка загрузки данных аккаунта с сервера.'
-        );
-      }
-      const [lRes, fRes, mRes, nRes] = await Promise.all(responses.map((r) => r.json()));
-      setMyListings(lRes.listings || []);
-      setFavorites(fRes.listings || []);
-      setMessages(mRes.messages || []);
-      setNotifications(nRes.notifications || []);
+      const favListings = await fetchListingsByIds(favIds);
+      setMyListings(myList);
+      setFavorites(favListings);
+      setMessages(msgList);
+      setNotifications(notifList);
     } catch (err) {
-      setAccountError(
-        err instanceof Error && err.message
-          ? err.message
-          : lang === 'uz'
-            ? "Serverga ulanib bo'lmadi."
-            : 'Не удалось подключиться к серверу.'
-      );
+      setAccountError(formatFirestoreErrorMessage(err, lang));
     }
   };
 
   useEffect(() => {
     loadAccountData();
-  }, [token, listingsVersion]);
+  }, [firebaseUser, listingsVersion]);
 
   // Guest Mobile Profile / Messages Hub
-  if (!token || !user) {
+  if (!firebaseUser || !user) {
     return (
       <div className="max-w-3xl mx-auto px-3.5 sm:px-6 pt-4 pb-24 space-y-4">
         <div className="bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white rounded-2xl p-6 shadow-md shadow-blue-600/15">
@@ -230,57 +228,75 @@ export function AccountPage({
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileSaved(false);
-    const res = await apiFetch('/api/auth/me', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ name, phone, telegram, region, account_type: accountType }),
-    });
-    if (res.ok) {
+    setAccountError(null);
+    try {
+      await updateUserProfile(firebaseUser.uid, {
+        name,
+        phone,
+        telegram,
+        region,
+        account_type: accountType,
+      });
       await refreshUser();
       setProfileSaved(true);
+    } catch (err) {
+      setAccountError(formatFirestoreErrorMessage(err, lang));
     }
   };
 
-  const handleMarkSold = async (listingId: number) => {
-    await apiFetch(`/api/listings/${listingId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ status: 'sold' }),
-    });
-    bumpListingsVersion();
-    loadAccountData();
+  const handleMarkSold = async (listingId: string) => {
+    setAccountError(null);
+    try {
+      await updateListingOwner(listingId, user, { status: 'sold' });
+      bumpListingsVersion();
+      loadAccountData();
+    } catch (err) {
+      setAccountError(formatFirestoreErrorMessage(err, lang));
+    }
   };
 
-  const handleDeleteListing = async (listingId: number) => {
-    await apiFetch(`/api/listings/${listingId}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    bumpListingsVersion();
-    loadAccountData();
+  const handleDeleteListing = async (listingId: string) => {
+    setAccountError(null);
+    try {
+      await deleteListingDoc(listingId);
+      bumpListingsVersion();
+      loadAccountData();
+    } catch (err) {
+      setAccountError(formatFirestoreErrorMessage(err, lang));
+    }
   };
 
   const handleMarkNotificationsRead = async () => {
-    await apiFetch('/api/notifications/read', {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    loadAccountData();
+    setAccountError(null);
+    try {
+      await markAllNotificationsRead(firebaseUser.uid);
+      loadAccountData();
+    } catch (err) {
+      setAccountError(formatFirestoreErrorMessage(err, lang));
+    }
   };
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!replyTarget || !replyBody.trim()) return;
+    setAccountError(null);
     const otherUserId = replyTarget.sender_id === user.id ? replyTarget.receiver_id : replyTarget.sender_id;
-    const res = await apiFetch('/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ listingId: replyTarget.listing_id, receiverId: otherUserId, body: replyBody }),
-    });
-    if (res.ok) {
+    const otherUserName =
+      replyTarget.sender_id === user.id ? replyTarget.receiver_name : replyTarget.sender_name;
+    try {
+      await sendMessage({
+        listingId: replyTarget.listing_id,
+        listingTitle: replyTarget.listing_title,
+        sender: user,
+        receiverUid: otherUserId,
+        receiverName: otherUserName,
+        body: replyBody,
+      });
       setReplyTarget(null);
       setReplyBody('');
       loadAccountData();
+    } catch (err) {
+      setAccountError(formatFirestoreErrorMessage(err, lang));
     }
   };
 

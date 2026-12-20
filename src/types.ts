@@ -4,14 +4,14 @@ export type PageRoute =
   | { name: 'home' }
   | { name: 'catalog'; initialFilters?: Partial<ListingFilters> }
   | { name: 'favorites' }
-  | { name: 'detail'; id: number }
+  | { name: 'detail'; id: string }
   | { name: 'sell'; editListing?: Listing }
   | { name: 'account'; tab?: 'profile' | 'listings' | 'favorites' | 'messages' | 'notifications' }
   | { name: 'compare' }
   | { name: 'admin' };
 
 export interface User {
-  id: number;
+  id: string;
   name: string;
   email: string;
   phone: string;
@@ -154,8 +154,8 @@ export interface VehicleInspectionData {
 }
 
 export interface Listing {
-  id: number;
-  seller_id: number;
+  id: string;
+  seller_id: string;
   category_id: number;
   category_slug: string;
   category_name_uz?: string;
@@ -223,10 +223,10 @@ export interface ListingFilters {
 }
 
 export interface MessageItem {
-  id: number;
-  listing_id: number;
-  sender_id: number;
-  receiver_id: number;
+  id: string;
+  listing_id: string;
+  sender_id: string;
+  receiver_id: string;
   body: string;
   is_read: number;
   created_at: string;
@@ -237,8 +237,8 @@ export interface MessageItem {
 }
 
 export interface NotificationItem {
-  id: number;
-  user_id: number;
+  id: string;
+  user_id: string;
   type: string;
   title_uz: string;
   title_ru: string;

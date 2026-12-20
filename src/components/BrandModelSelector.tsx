@@ -3,7 +3,6 @@ import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { Brand, BrandModel, VehicleCategory } from '../types';
 import { useApp } from '../context/AppContext';
 import { useTranslations } from '../i18n/translations';
-import { apiFetch } from '../services/apiClient';
 import { BrandLogo } from './BrandLogo';
 import { CategoryIcon } from './CategoryIcon';
 
@@ -352,7 +351,6 @@ export function ModelDropdown({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [models, setModels] = useState<BrandModel[]>([]);
-  const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -365,44 +363,17 @@ export function ModelDropdown({
     const matchingBrands = brands.filter(
       (b) => b.name === brand && (!category || b.category_slug === category || String(b.category_id) === category)
     );
-    if (matchingBrands.length > 0) {
-      const merged = new Map<string, BrandModel>();
-      for (const mb of matchingBrands) {
-        for (const m of mb.models) {
-          if (!merged.has(m.name)) merged.set(m.name, m);
-        }
+    const merged = new Map<string, BrandModel>();
+    for (const mb of matchingBrands) {
+      for (const m of mb.models) {
+        if (!merged.has(m.name)) merged.set(m.name, m);
       }
-      setModels(Array.from(merged.values()));
     }
-
-    const controller = new AbortController();
-    setLoading(true);
-    const params = new URLSearchParams({ brand });
-    if (category) {
-      if (/^\d+$/.test(category)) params.set('categoryId', category);
-      else params.set('categorySlug', category);
+    const finalModels = Array.from(merged.values());
+    setModels(finalModels);
+    if (value && !finalModels.some((m) => m.name === value)) {
+      onChange('');
     }
-
-    apiFetch(`/api/models?${params.toString()}`, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.models) {
-          // Deduplicate names when category is "All"
-          const unique = new Map<string, BrandModel>();
-          for (const m of data.models as BrandModel[]) {
-            if (!unique.has(m.name)) unique.set(m.name, m);
-          }
-          const finalModels = Array.from(unique.values());
-          setModels(finalModels);
-          if (value && !finalModels.some((m) => m.name === value)) {
-            onChange('');
-          }
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-
-    return () => controller.abort();
   }, [brand, category, brands]);
 
   useEffect(() => {
@@ -509,9 +480,7 @@ export function ModelDropdown({
               </li>
             )}
 
-            {loading && models.length === 0 ? (
-              <li className="px-3.5 py-4 text-xs text-center text-slate-500">...</li>
-            ) : filteredModels.length === 0 ? (
+            {filteredModels.length === 0 ? (
               <li className="px-3.5 py-4 text-xs text-center text-slate-500">{t.selectors.noMatches}</li>
             ) : (
               filteredModels.map((m) => {

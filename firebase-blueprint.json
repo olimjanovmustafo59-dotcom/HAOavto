@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Private user account profile stored per Firebase Auth UID (PII isolated to owner and admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "telegram": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "account_type": { "type": "string", "enum": ["private", "dealer"] },
+        "region": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "verified": { "type": "integer", "enum": [0, 1] },
+        "banned": { "type": "integer", "enum": [0, 1] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "phone", "telegram", "role", "account_type", "region", "verified", "banned", "createdAt", "updatedAt"]
+    },
+    "Listing": {
+      "title": "Vehicle Listing",
+      "description": "Public vehicle advertisement readable by everyone when status is approved.",
+      "type": "object",
+      "properties": {
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category_id": { "type": "integer" },
+        "category_slug": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "category_name_uz": { "type": "string", "maxLength": 80 },
+        "category_name_ru": { "type": "string", "maxLength": 80 },
+        "brand_id": { "type": "integer" },
+        "model_id": { "type": "integer" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "year": { "type": "integer" },
+        "price_uzs": { "type": "integer" },
+        "mileage_km": { "type": "integer" },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "contact_phone": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "fuel_type": { "type": "string", "maxLength": 40 },
+        "transmission": { "type": "string", "maxLength": 40 },
+        "body_type": { "type": "string", "maxLength": 40 },
+        "color": { "type": "string", "maxLength": 40 },
+        "engine_volume": { "type": "string", "maxLength": 40 },
+        "horsepower": { "type": "integer" },
+        "drivetrain": { "type": "string", "maxLength": 40 },
+        "condition": { "type": "string", "enum": ["new", "excellent", "good", "fair", "not_specified"] },
+        "owners_count": { "type": "integer" },
+        "vin": { "type": "string", "maxLength": 24 },
+        "specs": { "type": "object" },
+        "inspection": { "type": "object" },
+        "description_uz": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "description_ru": { "type": "string", "maxLength": 3000 },
+        "images": { "type": "array", "description": "Up to 8 public HTTPS image URLs." },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "sold"] },
+        "is_premium": { "type": "integer", "enum": [0, 1] },
+        "is_recommended": { "type": "integer", "enum": [0, 1] },
+        "views_count": { "type": "integer" },
+        "seller_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "seller_telegram": { "type": "string", "maxLength": 40 },
+        "seller_type": { "type": "string", "enum": ["private", "dealer"] },
+        "seller_verified": { "type": "integer", "enum": [0, 1] },
+        "seller_region": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sellerUid",
+        "category_id",
+        "category_slug",
+        "title",
+        "brand",
+        "model",
+        "year",
+        "price_uzs",
+        "mileage_km",
+        "region",
+        "city",
+        "contact_phone",
+        "condition",
+        "description_uz",
+        "images",
+        "status",
+        "is_premium",
+        "is_recommended",
+        "views_count",
+        "seller_name",
+        "seller_type",
+        "seller_verified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Favorite": {
+      "title": "Favorite Listing Link",
+      "description": "Private user bookmark referencing a listing document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "listingId", "createdAt"]
+    },
+    "Message": {
+      "title": "Buyer-Seller Message",
+      "description": "Direct inquiry message between buyer and seller about a listing.",
+      "type": "object",
+      "properties": {
+        "listing_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listing_title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "receiver_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "is_read": { "type": "integer", "enum": [0, 1] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listing_id", "listing_title", "senderUid", "receiverUid", "sender_name", "receiver_name", "body", "is_read", "createdAt"]
+    },
+    "Notification": {
+      "title": "User Notification",
+      "description": "Per-user inbox notification for welcome, new messages, or listing moderation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["system", "new_message", "listing_approved", "listing_rejected", "premium_activated"] },
+        "title_uz": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title_ru": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body_uz": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "body_ru": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "is_read": { "type": "integer", "enum": [0, 1] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "senderUid", "type", "title_uz", "title_ru", "body_uz", "body_ru", "is_read", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Server-managed admin allowlist marker document.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" }
+      },
+      "required": ["active"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account profiles (owner and admin only)."
+    },
+    "/users/{userId}/favorites/{listingId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Saved favorite listing IDs per user."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notification feed."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Global marketplace vehicle advertisements."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Buyer-seller inquiry messages."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin allowlist markers."
+    }
+  }
+}

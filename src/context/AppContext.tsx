@@ -1,11 +1,23 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Brand, CategorySpec, Language, PageRoute, User, VehicleCategory } from '../types';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  apiFetch,
-  isSharedBackendUnavailable,
-  resolveApiUrl,
-  subscribeBackendStatus,
-} from '../services/apiClient';
+  User as FirebaseUser,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import { Brand, CategorySpec, Language, Listing, PageRoute, User, VehicleCategory } from '../types';
+import { auth, formatFirestoreErrorMessage, googleProvider } from '../firebase';
+import {
+  addFavorite,
+  checkIsAdmin,
+  computeCatalogWithCounts,
+  ensureUserProfile,
+  fetchFavoriteIds,
+  fetchUserProfile,
+  getStaticCatalog,
+  removeFavorite,
+  subscribeApprovedListings,
+} from '../services/firebaseMarketplace';
 
 interface AppContextValue {
   lang: Language;
@@ -14,40 +26,38 @@ interface AppContextValue {
   navigate: (next: PageRoute) => void;
   selectedRegion: string;
   setSelectedRegion: (region: string) => void;
+  firebaseUser: FirebaseUser | null;
+  authReady: boolean;
   user: User | null;
-  token: string | null;
-  adminToken: string | null;
-  setAdminToken: (t: string | null) => void;
-  loginSession: (token: string, user: User) => void;
-  logoutSession: () => void;
+  isAdmin: boolean;
+  signInWithGoogle: () => Promise<User>;
+  logoutSession: () => Promise<void>;
   refreshUser: () => Promise<void>;
   categories: VehicleCategory[];
   brands: Brand[];
   specifications: CategorySpec[];
-  refreshCatalogMeta: () => Promise<void>;
-  refreshBrands: () => Promise<void>;
-  favoriteIds: number[];
-  toggleFavorite: (listingId: number) => Promise<void>;
-  compareIds: number[];
-  toggleCompare: (listingId: number) => void;
-  recentlyViewedIds: number[];
-  recordViewed: (listingId: number) => void;
+  approvedListings: Listing[];
+  listingsLoading: boolean;
+  listingsError: string | null;
+  retryListingsSubscription: () => void;
+  favoriteIds: string[];
+  toggleFavorite: (listingId: string) => Promise<void>;
+  compareIds: string[];
+  toggleCompare: (listingId: string) => void;
+  recentlyViewedIds: string[];
+  recordViewed: (listingId: string) => void;
   authModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
   authModalMode: 'login' | 'register';
   setAuthModalMode: (mode: 'login' | 'register') => void;
   listingsVersion: number;
   bumpListingsVersion: () => void;
-  sharedBackendMissing: boolean;
 }
 
 const STORAGE_KEYS = {
   lang: 'haoavto_lang',
   region: 'haoavto_region',
-  token: 'haoavto_token',
-  user: 'haoavto_user',
-  adminToken: 'haoavto_admin_token',
-  favorites: 'haoavto_favorites',
+  favorites: 'haoavto_guest_favorites',
   compare: 'haoavto_compare',
 };
 
@@ -81,29 +91,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return saved === 'ru' ? 'ru' : 'uz';
   });
   const [route, setRoute] = useState<PageRoute>({ name: 'home' });
-  const [selectedRegion, setSelectedRegionState] = useState<string>(() => readStorage<string>(STORAGE_KEYS.region, ''));
-  const [token, setToken] = useState<string | null>(() => readStorage<string | null>(STORAGE_KEYS.token, null));
-  const [user, setUser] = useState<User | null>(() => readStorage<User | null>(STORAGE_KEYS.user, null));
-  const [adminToken, setAdminTokenState] = useState<string | null>(() =>
-    readStorage<string | null>(STORAGE_KEYS.adminToken, null)
+  const [selectedRegion, setSelectedRegionState] = useState<string>(() =>
+    readStorage<string>(STORAGE_KEYS.region, '')
   );
-  const [categories, setCategories] = useState<VehicleCategory[]>([]);
-  const [brands, setBrands] = useState<Brand[]>([]);
-  const [specifications, setSpecifications] = useState<CategorySpec[]>([]);
-  const [favoriteIds, setFavoriteIds] = useState<number[]>(() => readStorage<number[]>(STORAGE_KEYS.favorites, []));
-  const [compareIds, setCompareIds] = useState<number[]>(() => readStorage<number[]>(STORAGE_KEYS.compare, []));
-  const [recentlyViewedIds, setRecentlyViewedIds] = useState<number[]>([]);
+
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [approvedListings, setApprovedListings] = useState<Listing[]>([]);
+  const [listingsLoading, setListingsLoading] = useState(true);
+  const [listingsError, setListingsError] = useState<string | null>(null);
+  const [subNonce, setSubNonce] = useState(0);
+
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    const saved = readStorage<unknown[]>(STORAGE_KEYS.favorites, []);
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : [];
+  });
+  const [compareIds, setCompareIds] = useState<string[]>(() => {
+    const saved = readStorage<unknown[]>(STORAGE_KEYS.compare, []);
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : [];
+  });
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [listingsVersion, setListingsVersion] = useState(0);
-  const [sharedBackendMissing, setSharedBackendMissing] = useState<boolean>(() => isSharedBackendUnavailable());
-
-  useEffect(() => {
-    return subscribeBackendStatus(setSharedBackendMissing);
-  }, []);
 
   const bumpListingsVersion = useCallback(() => {
     setListingsVersion((v) => v + 1);
+  }, []);
+
+  const retryListingsSubscription = useCallback(() => {
+    setSubNonce((n) => n + 1);
   }, []);
 
   const setLang = useCallback((next: Language) => {
@@ -117,158 +137,102 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     writeStorage(STORAGE_KEYS.region, reg);
   }, []);
 
-  const setAdminToken = useCallback((t: string | null) => {
-    setAdminTokenState(t);
-    writeStorage(STORAGE_KEYS.adminToken, t);
-  }, []);
-
   const navigate = useCallback((next: PageRoute) => {
     setRoute(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const refreshCatalogMeta = useCallback(async () => {
-    try {
-      const res = await apiFetch('/api/catalog-meta');
-      if (res.ok) {
-        const data = await res.json();
-        setCategories(data.categories || []);
-        setBrands(data.brands || []);
-        setSpecifications(data.specifications || []);
-      }
-    } catch {
-      // ignore transient errors
-    }
-  }, []);
-
-  const fetchFavorites = useCallback(async (authToken: string, guestIds: number[] = []) => {
-    try {
-      for (const gid of guestIds) {
-        await apiFetch(`/api/favorites/${gid}`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${authToken}` },
-        });
-      }
-      const res = await apiFetch('/api/favorites', {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const ids = data.ids || [];
-        setFavoriteIds(ids);
-        writeStorage(STORAGE_KEYS.favorites, ids);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
+  // Derive catalog metadata with live counts directly from the shared Firestore snapshot (0 extra reads)
+  const { categories, brands, specifications } = useMemo(() => {
+    if (approvedListings.length === 0) return getStaticCatalog();
+    return computeCatalogWithCounts(approvedListings);
+  }, [approvedListings]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    refreshCatalogMeta();
-  }, [refreshCatalogMeta, lang]);
+  }, [lang]);
 
-  // Real-time Server-Sent Events subscription so any published/updated/deleted listing
-  // becomes visible immediately across all users and devices without manual reload.
+  // Real-time public marketplace subscription (visible to guests, Account A, Account B, Vercel & Preview)
   useEffect(() => {
-    if (sharedBackendMissing || typeof EventSource === 'undefined') return;
+    setListingsLoading(true);
+    setListingsError(null);
+    const unsubscribe = subscribeApprovedListings(
+      (items) => {
+        setApprovedListings(items);
+        setListingsError(null);
+        setListingsLoading(false);
+      },
+      (err) => {
+        setListingsError(formatFirestoreErrorMessage(err, lang));
+        setListingsLoading(false);
+      },
+      100
+    );
+    return () => unsubscribe();
+  }, [subNonce, lang]);
 
-    let es: EventSource | null = null;
-    let fallbackInterval: ReturnType<typeof setInterval> | null = null;
-    let sseOpen = false;
-
-    try {
-      es = new EventSource(resolveApiUrl('/api/listings/stream'));
-      es.onopen = () => {
-        sseOpen = true;
-        if (fallbackInterval) {
-          clearInterval(fallbackInterval);
-          fallbackInterval = null;
-        }
-      };
-      es.onmessage = () => {
-        refreshCatalogMeta();
-        bumpListingsVersion();
-      };
-      es.onerror = () => {
-        sseOpen = false;
-        if (!fallbackInterval) {
-          fallbackInterval = setInterval(() => {
-            if (document.visibilityState !== 'hidden') {
-              refreshCatalogMeta();
-              bumpListingsVersion();
-            }
-          }, 15000);
-        }
-      };
-    } catch {
-      // EventSource unsupported or blocked
-    }
-
-    let lastSync = Date.now();
-    const syncIfStale = () => {
-      if (document.visibilityState === 'hidden') return;
-      const now = Date.now();
-      if (!sseOpen || now - lastSync > 2000) {
-        lastSync = now;
-        refreshCatalogMeta();
-        bumpListingsVersion();
+  // Firebase Auth state listener (Google Sign-In only)
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (!fbUser) {
+        setUser(null);
+        setIsAdmin(false);
+        setAuthReady(true);
+        return;
       }
-    };
-    window.addEventListener('focus', syncIfStale);
-    document.addEventListener('visibilitychange', syncIfStale);
-    return () => {
-      es?.close();
-      if (fallbackInterval) clearInterval(fallbackInterval);
-      window.removeEventListener('focus', syncIfStale);
-      document.removeEventListener('visibilitychange', syncIfStale);
-    };
-  }, [refreshCatalogMeta, bumpListingsVersion, sharedBackendMissing]);
 
-  // Revalidate saved session cleanly on startup
-  useEffect(() => {
-    if (!token) return;
-    apiFetch('/api/auth/me', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(async (res) => {
-        if (res.status === 401 || res.status === 403 || res.status === 404) {
-          setToken(null);
-          setUser(null);
-          writeStorage(STORAGE_KEYS.token, null);
-          writeStorage(STORAGE_KEYS.user, null);
-          return;
-        }
-        if (res.ok) {
-          const data = await res.json();
-          if (data.user) {
-            setUser(data.user);
-            writeStorage(STORAGE_KEYS.user, data.user);
-            fetchFavorites(token);
+      try {
+        const [profile, adminFlag] = await Promise.all([
+          ensureUserProfile(fbUser),
+          checkIsAdmin(fbUser),
+        ]);
+        setUser(profile);
+        setIsAdmin(adminFlag);
+
+        // Merge any guest favorites saved before sign-in
+        const guestIds = readStorage<string[]>(STORAGE_KEYS.favorites, []).filter(
+          (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id)
+        );
+        for (const gid of guestIds) {
+          try {
+            await addFavorite(fbUser.uid, gid);
+          } catch {
+            // ignore missing/deleted listing favorites during merge
           }
         }
-      })
-      .catch(() => {});
+        const serverFavIds = await fetchFavoriteIds(fbUser.uid);
+        setFavoriteIds(serverFavIds);
+        writeStorage(STORAGE_KEYS.favorites, []);
+      } catch (err) {
+        console.error('Failed to sync signed-in user profile:', err);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
-  const loginSession = useCallback(
-    (newToken: string, newUser: User) => {
-      setToken(newToken);
-      setUser(newUser);
-      writeStorage(STORAGE_KEYS.token, newToken);
-      writeStorage(STORAGE_KEYS.user, newUser);
-      setAuthModalOpen(false);
-      fetchFavorites(newToken, favoriteIds);
-    },
-    [fetchFavorites, favoriteIds]
-  );
+  const signInWithGoogle = useCallback(async (): Promise<User> => {
+    const cred = await signInWithPopup(auth, googleProvider);
+    const [profile, adminFlag] = await Promise.all([
+      ensureUserProfile(cred.user),
+      checkIsAdmin(cred.user),
+    ]);
+    setFirebaseUser(cred.user);
+    setUser(profile);
+    setIsAdmin(adminFlag);
+    setAuthModalOpen(false);
+    return profile;
+  }, []);
 
-  const logoutSession = useCallback(() => {
-    setToken(null);
+  const logoutSession = useCallback(async () => {
+    await signOut(auth);
+    setFirebaseUser(null);
     setUser(null);
+    setIsAdmin(false);
     setFavoriteIds([]);
-    writeStorage(STORAGE_KEYS.token, null);
-    writeStorage(STORAGE_KEYS.user, null);
     writeStorage(STORAGE_KEYS.favorites, []);
     if (route.name === 'account') {
       setRoute({ name: 'home' });
@@ -276,46 +240,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [route.name]);
 
   const refreshUser = useCallback(async () => {
-    if (!token) return;
+    if (!auth.currentUser) return;
     try {
-      const res = await apiFetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.user) {
-          setUser(data.user);
-          writeStorage(STORAGE_KEYS.user, data.user);
-        }
-      }
+      const profile = await fetchUserProfile(auth.currentUser.uid);
+      if (profile) setUser(profile);
     } catch {
-      // ignore
+      // ignore transient error
     }
-  }, [token]);
+  }, []);
 
   const toggleFavorite = useCallback(
-    async (listingId: number) => {
+    async (listingId: string) => {
       const isFav = favoriteIds.includes(listingId);
       const next = isFav ? favoriteIds.filter((id) => id !== listingId) : [...favoriteIds, listingId];
       setFavoriteIds(next);
-      writeStorage(STORAGE_KEYS.favorites, next);
-      if (!token) return;
+
+      if (!firebaseUser) {
+        writeStorage(STORAGE_KEYS.favorites, next);
+        return;
+      }
+
       try {
-        await apiFetch(`/api/favorites/${listingId}`, {
-          method: isFav ? 'DELETE' : 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch {
+        if (isFav) {
+          await removeFavorite(firebaseUser.uid, listingId);
+        } else {
+          await addFavorite(firebaseUser.uid, listingId);
+        }
+      } catch (err) {
+        console.error('Failed to update favorite:', err);
         setFavoriteIds(favoriteIds);
-        writeStorage(STORAGE_KEYS.favorites, favoriteIds);
       }
     },
-    [token, favoriteIds]
+    [firebaseUser, favoriteIds]
   );
 
-  const toggleCompare = useCallback((listingId: number) => {
+  const toggleCompare = useCallback((listingId: string) => {
     setCompareIds((prev) => {
-      let next: number[];
+      let next: string[];
       if (prev.includes(listingId)) {
         next = prev.filter((id) => id !== listingId);
       } else if (prev.length >= 3) {
@@ -328,7 +289,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const recordViewed = useCallback((listingId: number) => {
+  const recordViewed = useCallback((listingId: string) => {
     setRecentlyViewedIds((prev) => [listingId, ...prev.filter((id) => id !== listingId)].slice(0, 6));
   }, []);
 
@@ -341,18 +302,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         navigate,
         selectedRegion,
         setSelectedRegion,
+        firebaseUser,
+        authReady,
         user,
-        token,
-        adminToken,
-        setAdminToken,
-        loginSession,
+        isAdmin,
+        signInWithGoogle,
         logoutSession,
         refreshUser,
         categories,
         brands,
         specifications,
-        refreshCatalogMeta,
-        refreshBrands: refreshCatalogMeta,
+        approvedListings,
+        listingsLoading,
+        listingsError,
+        retryListingsSubscription,
         favoriteIds,
         toggleFavorite,
         compareIds,
@@ -365,7 +328,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthModalMode,
         listingsVersion,
         bumpListingsVersion,
-        sharedBackendMissing,
       }}
     >
       {children}
