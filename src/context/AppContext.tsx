@@ -1,9 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   User as FirebaseUser,
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
 } from 'firebase/auth';
 import { Brand, CategorySpec, Language, Listing, PageRoute, User, VehicleCategory } from '../types';
 import { auth, formatFirestoreErrorMessage, googleProvider } from '../firebase';
@@ -31,6 +34,8 @@ interface AppContextValue {
   user: User | null;
   isAdmin: boolean;
   signInWithGoogle: () => Promise<User>;
+  signInWithEmail: (email: string, password: string) => Promise<User>;
+  registerWithEmail: (input: { name: string; phone: string; email: string; password: string }) => Promise<User>;
   logoutSession: () => Promise<void>;
   refreshUser: () => Promise<void>;
   categories: VehicleCategory[];
@@ -117,6 +122,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [listingsVersion, setListingsVersion] = useState(0);
+  const pendingProfileRef = useRef<{ name: string; phone: string } | null>(null);
 
   const bumpListingsVersion = useCallback(() => {
     setListingsVersion((v) => v + 1);
@@ -183,8 +189,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
+        const pendingExtra = pendingProfileRef.current || undefined;
+        pendingProfileRef.current = null;
         const [profile, adminFlag] = await Promise.all([
-          ensureUserProfile(fbUser),
+          ensureUserProfile(fbUser, pendingExtra),
           checkIsAdmin(fbUser),
         ]);
         setUser(profile);
@@ -226,6 +234,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAuthModalOpen(false);
     return profile;
   }, []);
+
+  const signInWithEmail = useCallback(async (email: string, password: string): Promise<User> => {
+    const cred = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+    const [profile, adminFlag] = await Promise.all([
+      ensureUserProfile(cred.user),
+      checkIsAdmin(cred.user),
+    ]);
+    setFirebaseUser(cred.user);
+    setUser(profile);
+    setIsAdmin(adminFlag);
+    setAuthModalOpen(false);
+    return profile;
+  }, []);
+
+  const registerWithEmail = useCallback(
+    async (input: { name: string; phone: string; email: string; password: string }): Promise<User> => {
+      const cleanName = input.name.trim();
+      const cleanPhone = input.phone.trim();
+      const cleanEmail = input.email.trim().toLowerCase();
+      pendingProfileRef.current = { name: cleanName, phone: cleanPhone };
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, input.password);
+        try {
+          await updateProfile(cred.user, { displayName: cleanName });
+        } catch {
+          // non-critical displayName update
+        }
+        const [profile, adminFlag] = await Promise.all([
+          ensureUserProfile(cred.user, { name: cleanName, phone: cleanPhone }),
+          checkIsAdmin(cred.user),
+        ]);
+        setFirebaseUser(cred.user);
+        setUser(profile);
+        setIsAdmin(adminFlag);
+        setAuthModalOpen(false);
+        return profile;
+      } catch (err) {
+        pendingProfileRef.current = null;
+        throw err;
+      }
+    },
+    []
+  );
 
   const logoutSession = useCallback(async () => {
     await signOut(auth);
@@ -307,6 +358,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         user,
         isAdmin,
         signInWithGoogle,
+        signInWithEmail,
+        registerWithEmail,
         logoutSession,
         refreshUser,
         categories,

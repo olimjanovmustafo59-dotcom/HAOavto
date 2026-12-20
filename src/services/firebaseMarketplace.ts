@@ -340,24 +340,42 @@ export async function checkIsAdmin(fbUser: FirebaseUser | null): Promise<boolean
   }
 }
 
-export async function ensureUserProfile(fbUser: FirebaseUser): Promise<User> {
+export async function ensureUserProfile(
+  fbUser: FirebaseUser,
+  extra?: { name?: string; phone?: string }
+): Promise<User> {
   const path = `users/${fbUser.uid}`;
   const refDoc = doc(db, 'users', fbUser.uid);
   try {
     const snap = await getDoc(refDoc);
     if (snap.exists()) {
-      return mapUserDoc(fbUser.uid, snap.data() as Record<string, unknown>);
+      const existing = snap.data() as Record<string, unknown>;
+      // If user just registered with email/password and phone/name were provided before profile synced, update them cleanly.
+      const patch: Record<string, unknown> = {};
+      if (extra?.name && clampStr(extra.name, 80) && (!existing.name || existing.name === 'HAOavto User')) {
+        patch.name = clampStr(extra.name, 80);
+      }
+      if (extra?.phone && clampStr(extra.phone, 32) && !existing.phone) {
+        patch.phone = clampStr(extra.phone, 32);
+      }
+      if (Object.keys(patch).length > 0) {
+        patch.updatedAt = serverTimestamp();
+        await updateDoc(refDoc, patch);
+        return mapUserDoc(fbUser.uid, { ...existing, ...patch });
+      }
+      return mapUserDoc(fbUser.uid, existing);
     }
 
     const email = clampStr(fbUser.email || '', 120);
     const fallbackName = email.includes('@') ? email.split('@')[0] : 'HAOavto User';
-    const name = clampStr(fbUser.displayName || fallbackName, 80) || 'HAOavto User';
+    const name = clampStr(extra?.name || fbUser.displayName || fallbackName, 80) || 'HAOavto User';
+    const phone = clampStr(extra?.phone || '', 32);
 
     const newUserPayload = {
       uid: fbUser.uid,
       name,
       email,
-      phone: '',
+      phone,
       telegram: '',
       role: 'user',
       account_type: 'private',
