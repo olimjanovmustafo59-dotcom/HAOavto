@@ -118,6 +118,7 @@ app.get('/uploads/:filename', (req: Request, res: Response) => {
     res.status(404).json({ error: 'File not found' });
     return;
   }
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.sendFile(resolved);
 });
 

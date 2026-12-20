@@ -46,8 +46,11 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
     return res;
   }
 
-  // Static frontend host with no backend attached (e.g., 404/405 HTML page for /api/*)
-  if ((res.status === 404 || res.status === 405) && input.startsWith('/api/')) {
+  // Static frontend host with no backend attached (e.g., 404/405 or SPA index.html rewrite for /api/*)
+  if (
+    input.startsWith('/api/') &&
+    (res.status === 404 || res.status === 405 || contentType.includes('text/html'))
+  ) {
     setBackendUnavailable(true);
     return new Response(
       JSON.stringify({
